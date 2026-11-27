@@ -5,8 +5,10 @@ export const INTERCEPTORS_EXTENSION = 'io.modelcontextprotocol/interceptors';
 
 // SEP-3094 puts `citations` at the top level of clientCapabilities. The SDK
 // drops capability keys it does not know, so the demo declares it as an
-// extension capability with the same value.
-export const CITATIONS_EXTENSION = 'io.modelcontextprotocol/citations';
+// extension capability with the same value. The id is a stand-in under the
+// author's own prefix until a working group names the extension, since
+// `io.modelcontextprotocol/` is reserved for MCP.
+export const CITATIONS_EXTENSION = 'io.github.olaservo/citations';
 
 export type Phase = 'request' | 'response';
 export type Severity = 'info' | 'warn' | 'error';

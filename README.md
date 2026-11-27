@@ -17,7 +17,7 @@ This is independent work and not officially associated with OKFN.
 SEP-3094 puts citations in a new top-level field on the tool result. The demo puts them in the result's `_meta`, an option the SEP's author [raised](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3094#issuecomment-6401849044).
 
 - The text in `content` has the `[c1]` markers and their links. The model reads this.
-- `_meta["io.modelcontextprotocol/citations"]` has the citation details: name, publisher, license, and quoted row. The host keeps this to draw the citations.
+- `_meta["io.github.olaservo/citations"]` has the citation details: name, publisher, license, and quoted row. The host keeps this to draw the citations.
 - The interceptors get the whole result and check one against the other.
 - A citation can also point at a value in the result with `pointer`, a JSON Pointer such as `/structuredContent/population/2026`. Structured data has no text to put a marker in.
 

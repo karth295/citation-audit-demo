@@ -152,7 +152,7 @@ async function openUrl($: EngineInterface, url: string): Promise<void> {
 }
 
 /** Where the citations sit in a tool result. Matches CITATIONS_PATH in src/types.ts. */
-const CITATIONS_PATH = '_meta["io.modelcontextprotocol/citations"]'
+const CITATIONS_PATH = '_meta["io.github.olaservo/citations"]'
 
 /**
  * Runs the host in src/audit-cli.ts: it calls the tool itself, as a client

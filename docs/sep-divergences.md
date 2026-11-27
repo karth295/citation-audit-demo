@@ -18,7 +18,7 @@ The demo follows SEP-3094 (citations) at 109bbfe and SEP-2624 (interceptors) at 
 | The SEP | The demo | Why |
 | --- | --- | --- |
 | Does not say what an interceptor receives for a response. | Sends the whole tool result, including `_meta`. | The checks compare the text with the citations in `_meta`, so they need both. |
-| Shows error paths as dotted names. | Uses paths like `_meta["io.modelcontextprotocol/citations"][2].url`. | The key contains dots and a slash. |
+| Shows error paths as dotted names. | Uses paths like `_meta["io.github.olaservo/citations"][2].url`. | The key contains dots and a slash. |
 | A mutator cannot see what the validators found. | The filter runs the checks again itself. | It has no other way to know which citations failed. |
 
 ## Does the model see `_meta`?
