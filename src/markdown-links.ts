@@ -40,10 +40,12 @@ interface Reference extends Span {
     image: boolean;
     /** The source of the link text or image description. */
     text: Span;
+    /** The source of the label: the last brackets' contents, or the text for a collapsed or shortcut reference. */
+    labelSpan: Span;
 }
 
 interface Scan {
-    definitions: Array<Span & { label: string; url: string }>;
+    definitions: Array<Span & { label: string; url: string; labelSpan: Span }>;
     references: Reference[];
     links: Array<Span & { text: string; url: string; inner: Span }>;
     images: Array<Span & { alt: string; url: string }>;
@@ -79,8 +81,16 @@ function referenceOf(node: LinkReference | ImageReference, source: string, shift
         label: node.identifier,
         kind: node.referenceType,
         image: node.type === 'imageReference',
-        text
+        text,
+        labelSpan: node.referenceType === 'full' ? { start: text.end + 2, end: span.end - 1 } : text
     };
+}
+
+/** The label of a definition starting at `start`: up to the first unescaped `]`. */
+function definitionLabel(source: string, start: number): Span {
+    let end = start + 1;
+    while (source[end] !== ']') end += source[end] === '\\' ? 2 : 1;
+    return { start: start + 1, end };
 }
 
 /**
@@ -101,7 +111,8 @@ function scan(source: string): Scan {
     walk(fromMarkdown(source), node => {
         if (node.type === 'definition') {
             const { identifier, url } = node as Definition;
-            result.definitions.push({ ...spanOf(node), label: identifier, url });
+            const span = spanOf(node);
+            result.definitions.push({ ...span, label: identifier, url, labelSpan: definitionLabel(source, span.start) });
             defined.add(identifier);
         } else if (node.type === 'link') {
             const link = node as Link;
@@ -223,5 +234,27 @@ export function unlink(text: string, labels: Set<string>, names: Set<string>): s
         }
         out = out.slice(0, start) + edit.insert + out.slice(edit.end);
     }
+    return out;
+}
+
+/**
+ * Rewrites link labels: in definitions, in full, collapsed, and shortcut
+ * references (markers with no definition included), and in image references,
+ * so they keep resolving. `mapping` gets the normalized label and returns the
+ * new label, or undefined to leave it. The new label is written as given, so
+ * it must be a valid CommonMark label: no unescaped brackets, at most 999
+ * characters. For a collapsed or shortcut reference the label is also the
+ * link text, so the text changes too. Edits are made at the parser's source
+ * offsets, so code, raw HTML, and escaped brackets are never touched.
+ */
+export function relabel(text: string, mapping: (label: string) => string | undefined): string {
+    const { definitions, references } = scan(text);
+    const edits: Array<Span & { insert: string }> = [];
+    for (const { label, labelSpan } of [...definitions, ...references]) {
+        const insert = mapping(label);
+        if (insert !== undefined) edits.push({ ...labelSpan, insert });
+    }
+    let out = text;
+    for (const edit of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, edit.start) + edit.insert + out.slice(edit.end);
     return out;
 }
