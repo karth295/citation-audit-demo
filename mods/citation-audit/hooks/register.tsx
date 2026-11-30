@@ -2,11 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AuditMode, AuditRecord, AuditReport, CitationRow, PrefixAllocatorState } from '../types'
+import { answerLookup, HISTORY, lookupHint, TOOL_NAME, TOOL_SPEC } from './lookup'
 
 /** A drawing surface's elements, as `$.ui.resolve` hands them. */
 type Els = ReturnType<EngineInterface['ui']['resolve']>
 
 const PANE = 'citation-audit'
+/** The name Claude calls the lookup tool by: `mcp__`, this plugin's name, and the registered name. */
+const LOOKUP_TOOL = `mcp__citation-audit__${TOOL_NAME}`
 const MODES: readonly AuditMode[] = ['audit', 'strip', 'block']
 const MARK = { passed: '+', stripped: '-', flagged: '!' } as const
 const COLOR = { passed: 'success', stripped: 'error', flagged: 'warning' } as const
@@ -56,11 +59,10 @@ function hasLabel(c: CitationRow): boolean {
 
 /**
  * How the model's note names a citation: as the text references it,
- * `[c1][k3f9-c1]`, the visible label then the delivered one, else the name or key.
+ * `[c1][k3f9-c1]`, the visible label then the delivered one, else its key.
  */
 function refOf(c: CitationRow): string {
-  if (!hasLabel(c)) return c.name ?? c.key
-  return c.status === 'stripped' ? c.key : `[${c.originalKey}][${c.key}]`
+  return hasLabel(c) && c.status !== 'stripped' ? `[${c.originalKey}][${c.key}]` : c.key
 }
 
 function citationLine(c: CitationRow): string {
@@ -207,10 +209,13 @@ function contextFor(report: AuditReport): string {
   const withReasons = (c: CitationRow) => `- ${refOf(c)} ${c.reasons.join('; ')}`
   // A marker with no entry is a finding on `content`, not on a citation.
   const other = report.findings.filter(f => f.severity !== 'info' && !f.path?.startsWith(`${CITATIONS_PATH}[`))
-  const delivered = report.citations.some(c => hasLabel(c) && c.status !== 'stripped')
+  const delivered = report.citations.find(c => hasLabel(c) && c.status !== 'stripped')
+  // The lookup takes a row's key, so the example is one: a delivered label when there is one.
+  const example = delivered ?? report.citations.find(hasLabel) ?? report.citations[0]
   return [
     `Citation audit (mode ${report.mode}): ${counts(report.citations)}.`,
     ...(delivered ? ['When you use a figure, keep its bracketed label and link definition exactly as given, so the host can tie the claim to its source.'] : []),
+    ...(example ? [lookupHint(LOOKUP_TOOL, example.key)] : []),
     ...(by('passed').length ? ['Citations that passed every check:', ...by('passed').map(c => `- ${citationLine(c)}`)] : []),
     ...(by('stripped').length
       ? ['Removed from the result because a check failed. Those claims are now uncited, so do not present them as sourced:', ...by('stripped').map(withReasons)]
@@ -230,6 +235,7 @@ export const register: Register = (on, options) => {
       description: 'Show the citation audits in a pane, or set the mode',
       argumentHint: '[audit|strip|block]',
     })
+    await $.tool.register(TOOL_SPEC)
     $.ui.status(await currentMode($, configured))
     return next(e)
   })
@@ -264,7 +270,7 @@ export const register: Register = (on, options) => {
     if (report.isError) return { result: report.content ?? [] }
 
     const { content, ...record } = report
-    await update($, audits, list => [...list, { ...record, id, topic: String(args.topic ?? '') }].slice(-50))
+    await update($, audits, list => [...list, { ...record, id, topic: String(args.topic ?? '') }].slice(-HISTORY))
     await update($, hidden, () => null)
     $.ui.status(`${current} · ${report.outcome === 'blocked' ? 'blocked' : counts(report.citations)}`)
 
@@ -274,6 +280,12 @@ export const register: Register = (on, options) => {
     }
     return { result: content, context: [contextFor(report)] }
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'citation-audit: its hook failed.' }))
+
+  // Answered from the stored audits, ahead of the permission check: the lookup reads only the mod's own state.
+  on('tool.call', { tool: LOOKUP_TOOL }, async ($, e) => {
+    const { tool: _tool, tool_use_id: _id, agentId: _agent, requestMeta: _meta, ...args } = e as unknown as Record<string, unknown>
+    return { result: answerLookup(args, await read($, audits)) }
+  }).catch(() => ({ result: 'citation-audit: the citation lookup failed.' }))
 
   // The audited citations, under the tool call's own row.
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {

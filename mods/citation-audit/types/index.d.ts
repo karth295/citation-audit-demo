@@ -24,9 +24,19 @@ export type CitationRow = {
   quote?: 'verified' | 'not found' | 'unverified'
   /** A short name for the citation's license, such as "CC BY 4.0". */
   license?: string
+  /** The citation's `license` as the server wrote it, when that is a URL. */
+  licenseUrl?: string
   /** The publisher or author to credit. */
   credit?: string
   reasons: string[]
+  /** The quoted `text`. */
+  text?: string
+  description?: string
+  /** The JSON Pointer the citation is bound by. */
+  pointer?: string
+  datePublished?: string
+  /** `mcp:annotations.lastModified`: when the cited data last changed. */
+  lastModified?: string
 }
 
 /** What `src/audit-cli.ts` prints for one tool call. */

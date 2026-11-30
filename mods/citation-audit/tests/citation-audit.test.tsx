@@ -17,10 +17,13 @@ const STRIPPED: AuditReport = {
       status: 'passed',
       quote: 'verified',
       license: 'CC BY 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
       credit: 'Central Statistics Office',
       reasons: [],
+      text: '"MUM01C02","Seasonally Adjusted Monthly Unemployment Rate","202610","2026 October","316","15 - 74 years","-","Both sexes","%","4.8"',
+      lastModified: '2026-11-04',
     },
-    { key: 'k3f9-c2', originalKey: 'c2', name: 'MUM01 - Seasonally Adjusted Monthly Unemployment', url: 'https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment', status: 'stripped', quote: 'not found', reasons: ['quoted text does not appear'] },
+    { key: 'k3f9-c2', originalKey: 'c2', name: 'MUM01 - Seasonally Adjusted Monthly Unemployment', url: 'https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment', status: 'stripped', quote: 'not found', reasons: ['quoted text does not appear'], text: 'The rate was 9.9 percent.' },
   ],
   findings: [
     { interceptor: 'citation-quote-check', severity: 'error', path: '_meta["io.github.olaservo/citations"][1].text', message: 'quoted text does not appear' },
@@ -102,6 +105,29 @@ test('a statistics call is answered with the audited content and a note for the 
   expect(String(ran.context?.[0]).includes('tool call')).toBe(false)
   expect(ran.context?.[0]).toContain('- k3f9-c2 quoted text does not appear')
   expect(ran.context?.[0]).toContain('- warn: marker [c3] has no citation and no link definition')
+  expect(ran.context?.[0]).toContain('Call mcp__citation-audit__citation_details with labels such as "k3f9-c1"')
+})
+
+test('citation_details answers from the stored audit, and gives no URL for a stripped citation', async ($, on) => {
+  const runs = session(on, STRIPPED)
+  await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'unemployment', tool_use_id: 'call-1' })
+  const ran = await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: ['k3f9-c1', 'k3f9-c2', 'zz00-c1', 'c1'] })
+  const answer = String(ran.result)
+  expect(answer.includes(JSON.parse(runs[0]?.stdin ?? '{}').prefixKey)).toBe(false)
+  expect(answer).toContain('[k3f9-c1] statistics(unemployment) · strip mode\n')
+  expect(answer).toContain('url: https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment')
+  expect(answer).toContain('data last modified: "2026-11-04"')
+  expect(answer).toContain('attribution: "Source: MUM01 - Seasonally Adjusted Monthly Unemployment, Central Statistics Office, licensed CC BY 4.0"')
+  expect(answer).toContain('url: withheld, because the citation was stripped')
+  expect(answer).toContain('quote (not found in the source): "The rate was 9.9 percent."')
+  expect(answer).toContain("[zz00-c1] unknown label, or no longer in this session's audit history: the mod keeps the last 50 audits.")
+  expect(answer).toContain('[c1] unknown label')
+})
+
+test('citation_details before any audit says there is nothing to look up', async ($, on) => {
+  session(on, STRIPPED)
+  const ran = await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: ['c1'] })
+  expect(String(ran.result)).toContain('No statistics call has been audited')
 })
 
 test('each call reserves the next counter value under the session key before the audit runs', async ($, on) => {
