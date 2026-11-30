@@ -37,6 +37,7 @@ export type CitationRow = {
   datePublished?: string
   /** `mcp:annotations.lastModified`: when the cited data last changed. */
   lastModified?: string
+  thumbnailUrl?: string
 }
 
 /** What `src/audit-cli.ts` prints for one tool call. */
