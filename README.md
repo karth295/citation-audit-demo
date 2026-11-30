@@ -98,7 +98,7 @@ Limits: four characters of `[a-z0-9]` give 1,679,616 prefixes in a scope. A scop
 
 ## What the demo shows
 
-1. `population`: sound citations in the SEP's three link forms, one block-level citation, and one bound by `pointer` to a figure in `structuredContent`. Everything passes.
+1. `population`: sound citations in the SEP's three link forms, one block-level citation, one bound by `pointer` to a figure in `structuredContent`, and a county density map on Wikimedia Commons with its own license, author, and thumbnail. Everything passes.
 2. `unemployment` in audit mode: two sound citations and four flawed ones (a figure the dataset does not contain, an entry with no `id`, `name`, or `url`, a private staging URL, and a share-alike dataset with nobody to credit). The text also has a `[c3]` marker with no citation, which is a warning. Findings are logged and the result is delivered unchanged.
 3. The same call with the filter promoted to `active`. Three citations are stripped. The share-alike one is delivered flagged.
 4. The same call with three validators also promoted to `active`. The result is blocked with `-32602`.

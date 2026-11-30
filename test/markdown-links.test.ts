@@ -15,10 +15,10 @@ const none = { definitions: {}, markers: [], inline: [], images: [] };
 
 test('code blocks, code spans, and HTML blocks hold no links', () => {
     const blocks = [
-        `${FENCE}\n[c1]: ${EVIL}\n[docs](http://10.0.0.1/x) [c2]\n${FENCE}`,
+        `${FENCE}\n[c1]: ${EVIL}\n[docs](https://10.0.0.1/x) [c2]\n${FENCE}`,
         `~~~md\n[c1]: ${EVIL}\n~~~`,
         `Para.\n\n    [c1]: ${EVIL}\n    [c2]`,
-        'Use `[c1]` and `[docs](http://10.0.0.1/x)` here.',
+        'Use `[c1]` and `[docs](https://10.0.0.1/x)` here.',
         `<div>\n[c1]: ${EVIL}\n[c2]\n</div>`,
         `Claim.\n\n${FENCE}\n[c2]` // an unclosed fence runs to the end
     ];
@@ -49,11 +49,11 @@ test('definitions count inside block quotes and list items', () => {
 });
 
 test('image references are not markers, and inline images are listed apart from links', () => {
-    const parsed = links(`Chart ![chart][c1], ![c2], and ![plot](http://10.0.0.1/p.png).\n\n[c1]: ${URL_A}`);
+    const parsed = links(`Chart ![chart][c1], ![c2], and ![plot](https://10.0.0.1/p.png).\n\n[c1]: ${URL_A}`);
     assert.deepEqual(parsed.markers, []);
     assert.deepEqual(parsed.definitions, { c1: URL_A });
     assert.deepEqual(parsed.inline, []);
-    assert.deepEqual(parsed.images, [{ alt: 'plot', url: 'http://10.0.0.1/p.png' }]);
+    assert.deepEqual(parsed.images, [{ alt: 'plot', url: 'https://10.0.0.1/p.png' }]);
 });
 
 test('CRLF line endings', () => {

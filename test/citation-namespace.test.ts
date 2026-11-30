@@ -104,7 +104,7 @@ test('namespaceCitations keeps other _meta keys and rejects a malformed prefix',
 
 test('namespacing after the filter does not rename stripped citations into the output', async () => {
     const result = {
-        content: text(`Good [c1]. Bad [c2].\n\n[c1]: ${URL_A}\n[c2]: http://10.0.0.1/x`),
+        content: text(`Good [c1]. Bad [c2].\n\n[c1]: ${URL_A}\n[c2]: https://10.0.0.1/x`),
         _meta: meta([{ id: 'c1' }, { id: 'c2' }])
     };
     const { result: filtered } = await stripBadCitations(result, async () => undefined);
@@ -201,6 +201,25 @@ test('two calls in one session deliver c1 under different prefixes with differen
     assert.match(destination(unemployment)!, /mum01/);
     // Neither result still carries a bare [c1].
     for (const audit of [population, unemployment]) assert.ok(!parseLinks(textOf(audit.delivered!)).definitions.has('c1'));
+});
+
+test('every population citation passes, including the Commons map and its thumbnail', async () => {
+    const audit = await callAndAudit(host, 'statistics', { topic: 'population' });
+    const rows = report(audit, 'audit');
+    assert.deepEqual(rows.findings.filter(finding => finding.severity !== 'info'), []);
+    assert.deepEqual(rows.citations.filter(row => row.status !== 'passed'), []);
+    const map = (citationsOf(audit.delivered!) as Citation[]).find(citation => citation.id === `${audit.prefix}-c3`)!;
+    assert.equal(map.thumbnailUrl, 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/Population_density_of_Ireland_counties.png/330px-Population_density_of_Ireland_counties.png');
+    assert.deepEqual(rows.citations.find(row => row.key === map.id)!, {
+        key: map.id,
+        originalKey: 'c3',
+        name: 'Population density of Ireland counties (2016)',
+        url: 'https://commons.wikimedia.org/wiki/File:Population_density_of_Ireland_counties.png',
+        status: 'passed',
+        license: 'CC BY-SA 4.0',
+        credit: 'Austiger',
+        reasons: []
+    });
 });
 
 test('a host started with a key and a counter value gives that prefix', async () => {
