@@ -20,8 +20,8 @@ export const TOOL_SPEC = {
   name: TOOL_NAME,
   description: [
     "Looks up citations from this session's audited statistics results by label, exactly as it appears in the tool result, such as k3f9-c1.",
-    "Answers from the citation-audit mod's record of each audit, not from the server: each citation's status (passed, flagged, or stripped) and the reasons, its name, publisher, license, the date its data was last modified, the row it quotes and whether the quote was verified, its description, and an attribution line to reuse.",
-    'Gives a URL only for a citation that passed every check.',
+    "Answers from the citation-audit mod's record of each audit, not from the server: each citation's status (passed, flagged, or stripped) and the reasons, its name, publisher, license, the date its data was last modified, the row it quotes and whether the quote was verified, its description, its thumbnail image, and an attribution line to reuse.",
+    'Gives a URL or a thumbnail only for a citation that passed every check.',
     `Ask about up to ${MAX_LABELS} labels in one call.`,
   ].join(' '),
   inputSchema: {
@@ -61,6 +61,7 @@ export type LookupRow = {
   datePublished?: string
   /** `mcp:annotations.lastModified`. */
   lastModified?: string
+  thumbnailUrl?: string
 }
 
 /** An audit as the lookup reads it. `AuditRecord` in ../types is assignable to it. */
@@ -160,14 +161,16 @@ function rowLines(row: LookupRow, record: LookupRecord): string[] {
   const isPassed = row.status === 'passed' && !blocked
   const reasons = row.reasons.map(reason => clean(isPassed ? reason : withoutUrls(reason), LIMITS.reason))
   const credit = attribution(row)
+  const link = (field: string, url: string) =>
+    isPassed
+      ? `  ${field}: ${clean(url, LIMITS.url).replace(/\s/g, '')}`
+      : `  ${field}: withheld, because the ${blocked ? 'result was blocked' : `citation was ${row.status}`}`
   return [
     `  status: ${row.status}, ${STATUS[row.status]}`,
     ...reasons.map(reason => `  reason: ${reason}`),
     row.name && `  name: ${quoted(row.name, LIMITS.name)}`,
-    row.url &&
-      (isPassed
-        ? `  url: ${clean(row.url, LIMITS.url).replace(/\s/g, '')}`
-        : `  url: withheld, because the ${blocked ? 'result was blocked' : `citation was ${row.status}`}`),
+    row.url && link('url', row.url),
+    row.thumbnailUrl && link('thumbnail', row.thumbnailUrl),
     row.credit && `  publisher: ${quoted(row.credit, LIMITS.credit)}`,
     row.license && `  license: ${quoted(row.license, LIMITS.license)}${row.licenseUrl ? ` ${quoted(row.licenseUrl, LIMITS.url)}` : ''}`,
     row.datePublished && `  published: ${quoted(row.datePublished, LIMITS.date)}`,
@@ -223,5 +226,5 @@ export function answerLookup(args: unknown, records: readonly LookupRecord[]): s
 
 /** The line `contextFor` adds, so the model knows the tool is there. */
 export function lookupHint(tool: string, example: string): string {
-  return `Call ${tool} with labels such as ${JSON.stringify(example)} for the source's license, credit line, quoted row, and dates.`
+  return `Call ${tool} with labels such as ${JSON.stringify(example)} for the source's license, credit line, quoted row, dates, and thumbnail.`
 }

@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { answerLookup, TOOL_SPEC, type LookupRecord } from '../hooks/lookup'
 
 const URL_C1 = 'https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment'
-const STAGING = 'http://10.20.0.15/dataset/regional-unemployment'
+const STAGING = 'https://10.20.0.15/dataset/regional-unemployment'
 
 const AUDIT: LookupRecord = {
   id: 'call-1',
@@ -12,7 +12,7 @@ const AUDIT: LookupRecord = {
   outcome: 'delivered',
   citations: [
     { key: 'k3f9-c1', originalKey: 'c1', name: 'MUM01 - Seasonally Adjusted Monthly Unemployment', url: URL_C1, status: 'passed', quote: 'verified', license: 'CC BY 4.0', credit: 'Central Statistics Office', reasons: [] },
-    { key: 'k3f9-c4', originalKey: 'c4', name: 'Northmark Regional Unemployment (staging)', url: STAGING, status: 'stripped', reasons: [`private, loopback, or link-local address: ${STAGING}`] },
+    { key: 'k3f9-c4', originalKey: 'c4', name: 'Northmark Regional Unemployment (staging)', url: STAGING, status: 'stripped', reasons: [`private, loopback, or link-local address: ${STAGING}`], thumbnailUrl: 'file:///srv/ckan/storage/regional-chart.png' },
   ],
 }
 
@@ -26,7 +26,9 @@ test('a passed citation gets its URL and attribution, a stripped one neither', a
   expect(answer).toContain(`url: ${URL_C1}`)
   expect(answer).toContain('attribution: "Source: MUM01 - Seasonally Adjusted Monthly Unemployment, Central Statistics Office, licensed CC BY 4.0"')
   expect(answer).toContain('url: withheld, because the citation was stripped')
+  expect(answer).toContain('thumbnail: withheld, because the citation was stripped')
   expect(answer.includes('10.20.0.15')).toBe(false)
+  expect(answer.includes('file:')).toBe(false)
 })
 
 test('a label no stored audit has is answered as unknown', async () => {

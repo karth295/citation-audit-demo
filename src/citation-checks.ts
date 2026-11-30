@@ -117,6 +117,7 @@ export interface CitationInfo {
     datePublished?: string;
     /** `mcp:annotations.lastModified`. */
     lastModified?: string;
+    thumbnailUrl?: string;
 }
 
 /** One entry per citation, with the destination a client would open. */
@@ -147,7 +148,8 @@ export function listCitations(result: CitedToolResult): CitationInfo[] {
             ...(citation.description && { description: citation.description }),
             ...(citation.pointer !== undefined && { pointer: citation.pointer }),
             ...(citation.datePublished && { datePublished: citation.datePublished }),
-            ...(typeof lastModified === 'string' && lastModified && { lastModified })
+            ...(typeof lastModified === 'string' && lastModified && { lastModified }),
+            ...(citation.thumbnailUrl && { thumbnailUrl: citation.thumbnailUrl })
         };
     });
 }

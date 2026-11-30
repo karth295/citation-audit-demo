@@ -217,8 +217,11 @@ test('every population citation passes, including the Commons map and its thumbn
         url: 'https://commons.wikimedia.org/wiki/File:Population_density_of_Ireland_counties.png',
         status: 'passed',
         license: 'CC BY-SA 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
         credit: 'Austiger',
-        reasons: []
+        reasons: [],
+        datePublished: '2021-12-21',
+        thumbnailUrl: map.thumbnailUrl
     });
 });
 

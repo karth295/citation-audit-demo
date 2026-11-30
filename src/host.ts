@@ -189,6 +189,7 @@ export interface CitationRow {
     datePublished?: string;
     /** `mcp:annotations.lastModified`: when the cited data last changed. */
     lastModified?: string;
+    thumbnailUrl?: string;
 }
 
 export interface AuditReport {
