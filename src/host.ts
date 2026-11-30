@@ -176,9 +176,19 @@ export interface CitationRow {
     quote?: QuoteOutcome;
     /** A short name for the citation's `license`, such as "CC BY 4.0". */
     license?: string;
+    /** The citation's `license` as the server wrote it, when that is a URL. */
+    licenseUrl?: string;
     /** The publisher or author to credit. */
     credit?: string;
     reasons: string[];
+    /** The quoted `text`. */
+    text?: string;
+    description?: string;
+    /** The JSON Pointer the citation is bound by. */
+    pointer?: string;
+    datePublished?: string;
+    /** `mcp:annotations.lastModified`: when the cited data last changed. */
+    lastModified?: string;
 }
 
 export interface AuditReport {
@@ -217,7 +227,7 @@ export function report(audit: Audit, mode: AuditMode): AuditReport {
         return id === undefined ? `${prefix}${SEPARATOR}${key}` : namespaceLabel(prefix, id);
     };
 
-    const citations = listCitations(audit.result).map(({ index, key, id, name, url, quotes: hasQuote, license, credit }): CitationRow => {
+    const citations = listCitations(audit.result).map(({ index, key, id, name, url, quotes: hasQuote, license, credit, ...details }): CitationRow => {
         const reasons = findings
             .filter(finding => citationIndex(finding.path) === index && finding.severity === 'error')
             .map(finding => finding.message);
@@ -231,8 +241,10 @@ export function report(audit: Audit, mode: AuditMode): AuditReport {
             status: stripped.has(index) ? 'stripped' : reasons.length > 0 ? 'flagged' : 'passed',
             ...(quote && { quote }),
             ...(license && { license: licenseLabel(license) }),
+            ...(license && /^https?:\/\//i.test(license) && { licenseUrl: license }),
             ...(credit && { credit }),
-            reasons
+            reasons,
+            ...details
         };
     });
 

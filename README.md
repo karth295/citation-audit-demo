@@ -123,7 +123,7 @@ The gateway passes the citations on only to a client that declares support, so i
 
 ## In Claude Code
 
-`mods/citation-audit` makes Claude Code the host and draws the audited citations in the terminal. See [its README](mods/citation-audit/README.md).
+`mods/citation-audit` makes Claude Code the host and draws the audited citations in the terminal. It also gives the model a `citation_details` tool that looks up a citation's license, credit, quoted row, and dates by label, from the audit. See [its README](mods/citation-audit/README.md).
 
 ![Claude Code in strip mode: the statistics call with its audited citations under it, the model's answer, and the band above the prompt. Two citations passed, three were stripped, and one is flagged.](docs/screenshots/strip.png)
 
@@ -147,10 +147,11 @@ The main differences and their reasons are in [docs/sep-divergences.md](docs/sep
 
 ### Showing citations
 
-- The model sees the markers and links but not the citation details. Is that enough for it to cite well, or should the host pass some details on?
+- The model sees the markers and links but not the citation details. Is that enough for it to cite well, or should the host pass some details on? The mod tries one answer: a `citation_details` tool the model can call with labels, answered from the host's audit and not from the server, with no URL for a removed citation.
 - The host makes labels unique per tool call by prefixing them, which neither SEP asks for. Should the SEP say that `id` is scoped to one result and leave the rest to hosts, or should servers make ids globally unique? And when two tool calls cite the same URL, should the host merge their labels?
 - If the model's answer leaves out a marker, does a client that said it shows citations still have to show that one?
 - Should a server send citations to a client that did not say it supports them? SEP-3094 says it should omit them. Nothing in the MCP specification stops a server putting them in `_meta`.
+- Should each citation also be an MCP resource, so a host or model can read what it cites on demand? The server could then return the source in a form an agent can use, such as the text of a scanned PDF after OCR, or a table's rows in place of its web page.
 
 ### Licenses and credit
 
