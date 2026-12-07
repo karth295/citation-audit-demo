@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AuditMode, AuditRecord, AuditReport, CitationRow, PrefixAllocatorState } from '../types'
-import { answerLookup, HISTORY, lookupHint, TOOL_NAME, TOOL_SPEC } from './lookup'
+import { answerLookup, HISTORY, lookupHint, TOOL_NAME, TOOL_SPEC, withoutUrls } from './lookup'
 
 /** A drawing surface's elements, as `$.ui.resolve` hands them. */
 type Els = ReturnType<EngineInterface['ui']['resolve']>
@@ -206,7 +206,8 @@ async function runAudit($: EngineInterface, dir: string, current: AuditMode, arg
 /** What the model reads after the result: Claude Code passes it no citations. */
 function contextFor(report: AuditReport): string {
   const by = (status: CitationRow['status']) => report.citations.filter(c => c.status === status)
-  const withReasons = (c: CitationRow) => `- ${refOf(c)} ${c.reasons.join('; ')}`
+  // As in citation_details: a stripped citation's URLs stay out of what the model reads.
+  const withReasons = (c: CitationRow) => `- ${refOf(c)} ${(c.status === 'stripped' ? c.reasons.map(withoutUrls) : c.reasons).join('; ')}`
   // A marker with no entry is a finding on `content`, not on a citation.
   const other = report.findings.filter(f => f.severity !== 'info' && !f.path?.startsWith(`${CITATIONS_PATH}[`))
   const delivered = report.citations.find(c => hasLabel(c) && c.status !== 'stripped')

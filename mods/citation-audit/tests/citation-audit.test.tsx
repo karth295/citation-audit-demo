@@ -108,6 +108,33 @@ test('a statistics call is answered with the audited content and a note for the 
   expect(ran.context?.[0]).toContain('Call mcp__citation-audit__citation_details with labels such as "k3f9-c1"')
 })
 
+test("the note withholds a stripped citation's URLs, as citation_details does, and keeps a flagged one's", async ($, on) => {
+  const staging = 'https://10.20.0.15/dataset/regional-unemployment'
+  const license = 'https://creativecommons.org/licenses/by-sa/4.0/'
+  session(on, {
+    ...STRIPPED,
+    citations: [
+      STRIPPED.citations[0]!,
+      {
+        key: 'k3f9-c4',
+        originalKey: 'c4',
+        name: 'Northmark Regional Unemployment (staging)',
+        url: staging,
+        status: 'stripped',
+        reasons: [`private, loopback, or link-local address: ${staging}`, 'scheme "file" is not in the allow-list (https): file:///srv/ckan/storage/regional-chart.png'],
+        thumbnailUrl: 'file:///srv/ckan/storage/regional-chart.png',
+      },
+      { key: 'k3f9-c6', originalKey: 'c6', name: 'Northmark Average Weekly Earnings', status: 'flagged', reasons: [`license requires attribution and the citation names no \`publisher\` or \`author\`: ${license}`] },
+    ],
+  })
+  const ran = await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'unemployment' })
+  const note = String(ran.context?.[0])
+  expect(note).toContain('- k3f9-c4 private, loopback, or link-local address: [URL withheld]; scheme "file" is not in the allow-list (https): [URL withheld]')
+  expect(note.includes('10.20.0.15')).toBe(false)
+  expect(note.includes('file:')).toBe(false)
+  expect(note).toContain(`- [k3f9-c6] license requires attribution and the citation names no \`publisher\` or \`author\`: ${license}`)
+})
+
 test('citation_details answers from the stored audit, and gives no URL for a stripped citation', async ($, on) => {
   const runs = session(on, STRIPPED)
   await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'unemployment', tool_use_id: 'call-1' })
