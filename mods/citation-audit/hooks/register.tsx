@@ -257,6 +257,9 @@ export const register: Register = (on, options) => {
       return { deny: `citation-audit: the audit could not run: ${err instanceof Error ? err.message : String(err)}` }
     }
 
+    // A tool error was not audited: the model gets it with no note, and it is not counted or kept.
+    if (report.isError) return { result: report.content ?? [] }
+
     const { content, ...record } = report
     await update($, audits, list => [...list, { ...record, id, topic: String(args.topic ?? '') }].slice(-50))
     await update($, hidden, () => null)

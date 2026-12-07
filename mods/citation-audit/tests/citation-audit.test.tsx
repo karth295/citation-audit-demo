@@ -45,6 +45,17 @@ const UNCITED: AuditReport = {
   findings: [{ interceptor: 'citation-binding', severity: 'warn', path: '_meta["io.github.olaservo/citations"]', message: 'result carries no citations, so its claims cannot be traced to a source' }],
 }
 
+/** What src/audit-cli.ts prints for a call the server answered with an error. */
+const ERRORED: AuditReport = {
+  mode: 'audit',
+  prefix: 'p2q7',
+  outcome: 'delivered',
+  isError: true,
+  content: [{ type: 'text', text: 'Input validation error: Invalid arguments for tool statistics' }],
+  citations: [],
+  findings: [],
+}
+
 const ABOVE_PROMPT = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 80, scroll: { offset: 0, bodyRows: 20 }, view: {} }
 
 /** The engine stamps a run's origin and presentation; a test names the rest. */
@@ -212,6 +223,27 @@ test('an answer with no citations is delivered with a warning', async ($, on) =>
   expect((await ui.find({ type: 'Text', text: /^no citations$/ }))?.text).toBe('no citations')
   expect((await ui.find({ type: 'Text', text: /names no dataset/ }))?.text).toContain('cannot be traced')
   await ui.unmount()
+})
+
+test('a tool error is passed on with no note, and is not counted or kept', async ($, on) => {
+  session(on, ERRORED)
+  const ran = await $.tool.call({ tool: 'mcp__portal__statistics', tool_use_id: 'call-err' })
+  expect(ran.result).toEqual(ERRORED.content)
+  expect(ran.context).toBeUndefined()
+  expect(writes.some(write => write.key === 'audits')).toBe(false)
+
+  const band = await $.ui.mount({ plugin: 'citation-audit', component: 'AbovePrompt', surface: 'terminal', props: ABOVE_PROMPT })
+  expect(await band.find({ type: 'Text', text: /statistics\(/ })).toBeUndefined()
+  await band.unmount()
+  const pane = await $.ui.mount({
+    plugin: 'citation-audit',
+    component: 'Pane',
+    requestId: 'citation-audit',
+    surface: 'terminal',
+    props: { title: 'Citation audit', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  })
+  expect(await pane.find({ type: 'Text', text: /^No audits yet/ })).toBeDefined()
+  await pane.unmount()
 })
 
 test('a quote with no copy of its source to check reads as unverified', async ($, on) => {

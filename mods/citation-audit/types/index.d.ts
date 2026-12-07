@@ -34,6 +34,8 @@ export type AuditReport = {
   /** The citation prefix of this tool call. */
   prefix?: string
   outcome: 'delivered' | 'blocked'
+  /** The tool reported an error: its content is delivered as it is, and nothing was audited. */
+  isError?: true
   content?: { type: string; text?: string }[]
   /** `reasons`: the errors of the validators that blocked. */
   error?: { code: number; message: string; reasons: string[] }

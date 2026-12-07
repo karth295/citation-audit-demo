@@ -27,6 +27,7 @@ Ask for statistics on `unemployment`, `population`, or `inflation`.
 - A band above the prompt shows the last audit, one line per citation. Only a passed citation is drawn as a link, with its license, who to credit, and an `open` button.
 - The same lines appear under the tool call's row.
 - An answer with no citations gets a warning line.
+- A call the server answers with an error, such as invalid arguments, is not audited: the model gets the error with no note, and the band, the pane, and the count of audited calls leave it out.
 - `/citation-audit` opens a pane with the findings. `/citation-audit audit`, `strip`, or `block` sets the mode, matching scenarios 2 to 4 in the main README.
 - In `block` mode the model receives the `-32602` error in place of the result.
 

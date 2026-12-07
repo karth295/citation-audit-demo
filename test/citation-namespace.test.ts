@@ -4,10 +4,10 @@ import { after, before, test } from 'node:test';
 import { checkBinding, stripBadCitations } from '../src/citation-checks.ts';
 import { NAMESPACE_INTERCEPTOR, namespaceCitations, namespaceLabel } from '../src/citation-namespace.ts';
 import { keyFromSeed, PrefixAllocator, PrefixPermutation } from '../src/citation-prefixes.ts';
-import { callAndAudit, closeHost, MODES, report, startHost, type Host } from '../src/host.ts';
+import { callAndAudit, closeHost, connect, MODES, report, startHost, type Host } from '../src/host.ts';
 import type { ValidationOutcome } from '../src/invoker.ts';
 import { normalizeLabel, parseLinks, relabel } from '../src/markdown-links.ts';
-import { CITATIONS_META_KEY, citationsOf, textOf, type Citation } from '../src/types.ts';
+import { CITATIONS_META_KEY, citationsOf, textOf, type Citation, type CitedToolResult } from '../src/types.ts';
 
 const URL_A = 'https://example.com/a';
 const URL_B = 'https://example.com/b';
@@ -156,6 +156,30 @@ test('report names an uncited marker by the label it is delivered under', () => 
     assert.equal('uncitedMarkers' in report({ ...audit, validation: { outcomes: [], blocked: false } }, 'audit'), false);
 });
 
+test('a tool error runs no interceptor and is passed on without its citations', async () => {
+    const error = { isError: true, content: text('Something failed [c1].'), _meta: { other: 1, ...meta([{ id: 'c1', url: 'https://10.0.0.1/x' }]) } };
+    const unreachable = () => assert.fail('no interceptor may be invoked for a tool error');
+    const fake = {
+        portal: { callTool: async () => error },
+        interceptorServer: { request: unreachable, callTool: unreachable },
+        interceptors: [],
+        prefixes: new PrefixAllocator(keyFromSeed('error'))
+    } as unknown as Host;
+    const audit = await callAndAudit(fake, 'statistics', {}, MODES.block);
+    assert.equal(audit.isError, true);
+    assert.equal(audit.mutation, undefined);
+    assert.deepEqual(audit.delivered, { isError: true, content: error.content, _meta: { other: 1 } });
+    assert.deepEqual(report(audit, 'block'), {
+        mode: 'block',
+        prefix: audit.prefix,
+        outcome: 'delivered',
+        isError: true,
+        content: error.content,
+        citations: [],
+        findings: []
+    });
+});
+
 // One real host: the portal server and the Interceptor Server over stdio.
 let host: Host;
 before(async () => {
@@ -251,6 +275,24 @@ test('every population citation passes, including the Commons map and its thumbn
         credit: 'Austiger',
         reasons: []
     });
+});
+
+test('a call the portal rejects as invalid is not audited, through the host or a gateway', async () => {
+    const audit = await callAndAudit(host, 'statistics', {}, MODES.strip);
+    assert.equal(audit.isError, true);
+    assert.deepEqual(audit.validation.outcomes, []);
+    assert.match(textOf(audit.delivered!), /^Input validation error/);
+    const rows = report(audit, 'strip');
+    assert.deepEqual([rows.isError, rows.citations, rows.findings], [true, [], []]);
+
+    const gateway = await connect('./gateway.ts', {}, { GATEWAY_MODE: 'block' });
+    try {
+        const result = (await gateway.callTool({ name: 'statistics', arguments: {} })) as CitedToolResult;
+        assert.equal(result.isError, true);
+        assert.match(textOf(result), /^Input validation error/);
+    } finally {
+        await gateway.close();
+    }
 });
 
 test('a host started with a key and a counter value gives that prefix', async () => {

@@ -31,6 +31,10 @@ function buildServer(): McpServer {
     mcp.server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
         const { name, arguments: args = {} } = request.params;
         const audit = await callAndAudit(await upstream(), name, args, MODES[mode], prefixes);
+        if (audit.isError) {
+            console.error(`[gateway] ${name} returned a tool error, passed on without citations and not audited`);
+            return audit.delivered as CallToolResult;
+        }
 
         const { prefix, outcome, citations, findings } = report(audit, mode);
         const count = (status: string) => citations.filter(citation => citation.status === status).length;

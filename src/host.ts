@@ -25,6 +25,7 @@ import {
 import {
     CITATIONS_EXTENSION,
     INTERCEPTORS_EXTENSION,
+    withCitations,
     type CitedToolResult,
     type Interceptor,
     type InterceptorOverrides,
@@ -119,6 +120,8 @@ export interface Audit {
     error?: { code: number; message: string; data: unknown };
     /** The result after applied mutations. Absent when blocked. */
     delivered?: CitedToolResult;
+    /** The tool reported an error. No interceptor ran, and `delivered` is the result without its citations. */
+    isError?: true;
 }
 
 /**
@@ -144,6 +147,9 @@ export async function callAndAudit(
     }));
 
     const result = (await host.portal.callTool({ name, arguments: args })) as CitedToolResult;
+    // An error is not an answer whose claims need sources, so it is not
+    // audited. Its citations are dropped, so none reach a client unchecked.
+    if (result.isError) return { prefix, result, validation: { outcomes: [], blocked: false }, delivered: withCitations(result), isError: true };
     const context = newContext();
     const validation = await runValidators(selected, 'tools/call', 'response', result, context);
     if (validation.blocked) return { prefix, result, validation, error: validationError(validation) };
@@ -186,6 +192,8 @@ export interface AuditReport {
     /** The citation prefix of this tool call. */
     prefix?: string;
     outcome: 'delivered' | 'blocked';
+    /** The tool reported an error: its content is delivered as it is, and nothing was audited. */
+    isError?: true;
     /** The content blocks to deliver. Absent when blocked. */
     content?: CitedToolResult['content'];
     /** `reasons`: the errors of the validators that blocked. */
@@ -204,6 +212,10 @@ function licenseLabel(license: string): string {
 
 /** A flat report of one audit, for a client that renders the citations. */
 export function report(audit: Audit, mode: AuditMode): AuditReport {
+    const { prefix } = audit;
+    if (audit.isError) {
+        return { mode, ...(prefix && { prefix }), outcome: 'delivered', isError: true, content: audit.delivered!.content, citations: [], findings: [] };
+    }
     const applied = audit.mutation?.outcomes.filter(outcome => outcome.applied) ?? [];
     const stripped = new Set(applied.flatMap(outcome => ((outcome.result?.info?.stripped ?? []) as Stripped[]).map(entry => entry.index)));
     // Absent when the quote check did not run or failed.
@@ -211,7 +223,6 @@ export function report(audit: Audit, mode: AuditMode): AuditReport {
         | Record<string, QuoteOutcome>
         | undefined;
 
-    const { prefix } = audit;
     // Checks and findings see the server's ids; rows also get the call-scoped key.
     const scoped = (key: string, id: string | undefined) => {
         if (!prefix) return key;

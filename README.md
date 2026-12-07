@@ -83,6 +83,8 @@ All six interceptors hook the `tools/call` response. Five interceptors run with 
 
 The filter never removes a citation for a license error, because that would also remove the credit the license requires.
 
+A result with `isError: true`, such as the portal's answer to invalid arguments, is not an answer whose claims need sources, so no interceptor runs on it. The host passes it on without any citations it carries, so none reach a client unchecked. The gateway logs it as a tool error, and the mod passes it to the model with no note and does not count or keep it.
+
 ### Call-scoped labels
 
 A citation `id` such as `c1` is a label local to one tool result. The `population` and `unemployment` results both cite `[c1]`, for PEA01 and MUM01, so once the model has both, `[c1]` is ambiguous. SEP-3094 has no uniqueness rule for `id`. So the host gives each tool call a prefix of four characters from `[a-z0-9]`, unique in the session, and `citation-namespace` rewrites the result under it.
