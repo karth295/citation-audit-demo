@@ -119,12 +119,14 @@ test('a passed citation gives its thumbnail', () => {
     assert.ok(answer.includes(`thumbnail: ${thumbnailUrl}`), answer);
 });
 
-test('a flagged citation is answered with its reasons and no URL', () => {
-    const answer = answerLookup({ labels: ['k3f9-c6'] }, records);
+test('a flagged citation was delivered, so it keeps its URL, its thumbnail, and the URLs in its reasons', () => {
+    const thumbnailUrl = 'https://data.example.org/thumbs/northmark-weekly-earnings.png';
+    const answer = answerLookup({ labels: ['k3f9-c6'] }, [{ ...first, citations: [{ ...flagged, thumbnailUrl }] }]);
     assert.match(answer, /status: flagged, delivered, but a check failed/);
-    assert.match(answer, /reason: license requires attribution .*: \[URL withheld\]/);
-    assert.match(answer, /url: withheld, because the citation was flagged/);
-    assert.ok(!answer.includes('data.example.org'));
+    assert.ok(answer.includes('reason: license requires attribution and the citation names no `publisher` or `author`: https://creativecommons.org/licenses/by-sa/4.0/'), answer);
+    assert.ok(answer.includes(`url: ${flagged.url}`), answer);
+    assert.ok(answer.includes(`thumbnail: ${thumbnailUrl}`), answer);
+    assert.doesNotMatch(answer, /withheld/);
     assert.doesNotMatch(answer, /attribution:/);
 });
 
@@ -230,6 +232,11 @@ test('the report carries what the lookup answers with, and the lookup answers a 
         assert.ok(!answer.includes('data.example.org'));
         assert.ok(!answer.includes('file:'));
         if (process.env.SHOW_LOOKUP) console.log(answer);
+        // c6 is flagged in strip mode and delivered with its link, so the lookup gives that link.
+        const c6 = answerLookup({ labels: [`${prefix}-c6`] }, [stored]);
+        assert.match(c6, /status: flagged/);
+        assert.ok(c6.includes('url: https://data.example.org/dataset/northmark-weekly-earnings'), c6);
+        assert.ok(audit.content!.some(block => block.text?.includes(`[${prefix}-c6]: https://data.example.org/dataset/northmark-weekly-earnings`)));
 
         const population = report(await callAndAudit(host, 'statistics', { topic: 'population' }), 'audit');
         const { content: _text, ...populationRecord } = population;

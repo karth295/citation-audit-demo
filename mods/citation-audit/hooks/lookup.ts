@@ -21,7 +21,7 @@ export const TOOL_SPEC = {
   description: [
     "Looks up citations from this session's audited statistics results by label, exactly as it appears in the tool result, such as k3f9-c1.",
     "Answers from the citation-audit mod's record of each audit, not from the server: each citation's status (passed, flagged, or stripped) and the reasons, its name, publisher, license, the date its data was last modified, the row it quotes and whether the quote was verified, its description, its thumbnail image, and an attribution line to reuse.",
-    'Gives a URL or a thumbnail only for a citation that passed every check.',
+    'Gives no URL or thumbnail for a citation that was stripped from the result.',
     `Ask about up to ${MAX_LABELS} labels in one call.`,
   ].join(' '),
   inputSchema: {
@@ -159,12 +159,14 @@ const QUOTE = {
 function rowLines(row: LookupRow, record: LookupRecord): string[] {
   const blocked = record.outcome === 'blocked'
   const isPassed = row.status === 'passed' && !blocked
-  const reasons = row.reasons.map(reason => clean(isPassed ? reason : withoutUrls(reason), LIMITS.reason))
+  // A flagged citation was delivered with its link, so only a stripped one, or anything in a blocked result, hides its URLs.
+  const isWithheld = blocked || row.status === 'stripped'
+  const reasons = row.reasons.map(reason => clean(isWithheld ? withoutUrls(reason) : reason, LIMITS.reason))
   const credit = attribution(row)
   const link = (field: string, url: string) =>
-    isPassed
-      ? `  ${field}: ${clean(url, LIMITS.url).replace(/\s/g, '')}`
-      : `  ${field}: withheld, because the ${blocked ? 'result was blocked' : `citation was ${row.status}`}`
+    isWithheld
+      ? `  ${field}: withheld, because the ${blocked ? 'result was blocked' : 'citation was stripped'}`
+      : `  ${field}: ${clean(url, LIMITS.url).replace(/\s/g, '')}`
   return [
     `  status: ${row.status}, ${STATUS[row.status]}`,
     ...reasons.map(reason => `  reason: ${reason}`),

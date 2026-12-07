@@ -36,3 +36,12 @@ test('a label no stored audit has is answered as unknown', async () => {
   expect(answer).toContain("[zz00-c1] unknown label, or no longer in this session's audit history")
   expect(answer).toContain('[c1] unknown label')
 })
+
+test('a flagged citation keeps its URL, a stripped one does not', async () => {
+  const flagged = { key: 'k3f9-c6', originalKey: 'c6', name: 'Northmark Average Weekly Earnings', url: 'https://data.example.org/dataset/northmark-weekly-earnings', status: 'flagged' as const, reasons: ['license requires attribution and the citation names no `publisher` or `author`: https://creativecommons.org/licenses/by-sa/4.0/'] }
+  const answer = answerLookup({ labels: ['k3f9-c6', 'k3f9-c4'] }, [{ ...AUDIT, citations: [...AUDIT.citations, flagged] }])
+  expect(answer).toContain('url: https://data.example.org/dataset/northmark-weekly-earnings')
+  expect(answer).toContain('or `author`: https://creativecommons.org/licenses/by-sa/4.0/')
+  expect(answer).toContain('url: withheld, because the citation was stripped')
+  expect(answer.includes('10.20.0.15')).toBe(false)
+})
