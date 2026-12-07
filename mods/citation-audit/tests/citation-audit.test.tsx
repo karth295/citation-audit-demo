@@ -108,6 +108,38 @@ test('a statistics call is answered with the audited content and a note for the 
   expect(ran.context?.[0]).toContain('Call mcp__citation-audit__citation_details with labels such as "k3f9-c1"')
 })
 
+test('a citation with no id is named in the note and marked as having no label, never by its key', async ($, on) => {
+  const pea01 = 'PEA01 - Population Estimates (Persons in April)'
+  const named = { key: `k3f9-${pea01}`, originalKey: pea01, name: pea01, url: 'https://data.gov.ie/dataset/pea01-population-estimates-persons-in-april', status: 'passed' as const, license: 'CC BY 4.0', reasons: [] }
+  const empty = { key: 'k3f9-#5', originalKey: '#5', status: 'stripped' as const, reasons: ['citation has none of `id`, `name`, or `url`'] }
+  session(on, { ...STRIPPED, citations: [STRIPPED.citations[0]!, named, empty], findings: [] })
+  const ran = await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'population', tool_use_id: 'call-1' })
+  const note = String(ran.context?.[0])
+  expect(note).toContain(`- (no label) ${pea01}  https://data.gov.ie/dataset/pea01-population-estimates-persons-in-april  license CC BY 4.0`)
+  expect(note).toContain('- (no label) entry #5 citation has none of `id`, `name`, or `url`')
+  expect(note).toContain('labels such as "k3f9-c1"')
+  expect(note.includes(`k3f9-${pea01}`)).toBe(false)
+  expect(note.includes('k3f9-#5')).toBe(false)
+
+  // The lookup still finds the row by its key.
+  const lookup = await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: [`k3f9-${pea01}`] })
+  expect(String(lookup.result)).toContain(`name: "${pea01}"`)
+
+  // The rows show the name alone, as the note does.
+  const ui = await $.ui.mount({ plugin: 'citation-audit', component: 'AbovePrompt', surface: 'terminal', props: ABOVE_PROMPT })
+  expect((await ui.find({ type: 'Text', text: /^entry #5$/ }))?.text).toBe('entry #5')
+  expect(await ui.find({ type: 'Text', text: /k3f9-#5|k3f9-PEA01/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a result whose citations have no label gets no lookup example', async ($, on) => {
+  const pea01 = 'PEA01 - Population Estimates (Persons in April)'
+  session(on, { ...STRIPPED, citations: [{ key: `k3f9-${pea01}`, originalKey: pea01, name: pea01, status: 'passed', reasons: [] }], findings: [] })
+  const ran = await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'population' })
+  expect(String(ran.context?.[0]).includes('citation_details')).toBe(false)
+  expect(ran.context?.[0]).toContain(`- (no label) ${pea01}`)
+})
+
 test("the note withholds a stripped citation's URLs, as citation_details does, and keeps a flagged one's", async ($, on) => {
   const staging = 'https://10.20.0.15/dataset/regional-unemployment'
   const license = 'https://creativecommons.org/licenses/by-sa/4.0/'

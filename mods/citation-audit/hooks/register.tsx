@@ -57,12 +57,20 @@ function hasLabel(c: CitationRow): boolean {
   return c.originalKey !== c.name && !/^#\d+$/.test(c.originalKey)
 }
 
+/** A citation with no label by its name, else its place in the list, such as "entry #5". */
+function unlabelledName(c: CitationRow): string {
+  return c.name ?? `entry ${c.originalKey}`
+}
+
 /**
  * How the model's note names a citation: as the text references it,
- * `[c1][k3f9-c1]`, the visible label then the delivered one, else its key.
+ * `[c1][k3f9-c1]`, the visible label then the delivered one. A stripped one by
+ * its key. One with no label is named and marked so, as its key is no label
+ * the text has.
  */
 function refOf(c: CitationRow): string {
-  return hasLabel(c) && c.status !== 'stripped' ? `[${c.originalKey}][${c.key}]` : c.key
+  if (!hasLabel(c)) return `(no label) ${unlabelledName(c)}`
+  return c.status === 'stripped' ? c.key : `[${c.originalKey}][${c.key}]`
 }
 
 function citationLine(c: CitationRow): string {
@@ -118,9 +126,8 @@ function citationRows({ Box, Button, Link, Text }: Els, citations: readonly Cita
   return failedFirst.map((c, i) => {
     const url = c.status === 'passed' ? c.url : undefined
     const word = rowWord(c)
-    // A citation with no id is keyed by its name: show the name once.
-    const key = c.originalKey === c.name ? '' : `[${c.key}]`
-    const label = [key, c.name].filter(Boolean).join(' ')
+    // A citation with no id has no label in the text: show its name alone.
+    const label = hasLabel(c) ? [`[${c.key}]`, c.name].filter(Boolean).join(' ') : unlabelledName(c)
     return (
       <Box>
         <Box flexShrink={0}>
@@ -211,8 +218,8 @@ function contextFor(report: AuditReport): string {
   // A marker with no entry is a finding on `content`, not on a citation.
   const other = report.findings.filter(f => f.severity !== 'info' && !f.path?.startsWith(`${CITATIONS_PATH}[`))
   const delivered = report.citations.find(c => hasLabel(c) && c.status !== 'stripped')
-  // The lookup takes a row's key, so the example is one: a delivered label when there is one.
-  const example = delivered ?? report.citations.find(hasLabel) ?? report.citations[0]
+  // The lookup takes a row's key, so the example is a label: a delivered one when there is one.
+  const example = delivered ?? report.citations.find(hasLabel)
   return [
     `Citation audit (mode ${report.mode}): ${counts(report.citations)}.`,
     ...(delivered ? ['When you use a figure, keep its bracketed label and link definition exactly as given, so the host can tie the claim to its source.'] : []),
