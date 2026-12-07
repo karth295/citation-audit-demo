@@ -71,10 +71,15 @@ export type LookupRecord = {
   mode: string
   outcome: 'delivered' | 'blocked'
   citations: readonly LookupRow[]
+  /** Markers in the text with no citation, by the label as delivered. */
+  uncitedMarkers?: readonly { label: string; literal: boolean }[]
 }
 
-/** The rows with one label, and the audit they are in. A result may give one label to several citations. */
-export type Hit = { record: LookupRecord; rows: LookupRow[] }
+/**
+ * The rows with one label, and the audit they are in. A result may give one
+ * label to several citations. `marker`: the label is a marker with no citation.
+ */
+export type Hit = { record: LookupRecord; rows: LookupRow[]; marker?: { literal: boolean } }
 
 /** CommonMark's label matching, as `normalizeLabel` in src/markdown-links.ts does it, after any brackets. */
 export function normalizeLabel(label: string): string {
@@ -123,8 +128,8 @@ export function attribution(row: LookupRow): string | undefined {
 
 /**
  * Each stored audit's rows by their `key`, the label as delivered, in
- * CommonMark's normalized form. Keys are unique across the session, so the
- * label alone finds its citation.
+ * CommonMark's normalized form, and its uncited markers by label. Keys are
+ * unique across the session, so the label alone finds its citation.
  */
 export function indexAudits(records: readonly LookupRecord[]): Map<string, Hit> {
   const index = new Map<string, Hit>()
@@ -134,6 +139,10 @@ export function indexAudits(records: readonly LookupRecord[]): Map<string, Hit> 
       const hit = index.get(key)
       if (hit?.record === record) hit.rows.push(row)
       else index.set(key, { record, rows: [row] })
+    }
+    for (const { label, literal } of record.uncitedMarkers ?? []) {
+      const key = normalizeLabel(label)
+      if (index.get(key)?.record !== record) index.set(key, { record, rows: [], marker: { literal } })
     }
   }
   return index
@@ -153,6 +162,14 @@ const QUOTE = {
   verified: "verified in the auditor's copy of the source",
   unverified: 'unverified: the auditor has no copy of the source',
   'not found': 'not found in the source',
+} as const
+
+/** The status of a label that is a marker with no citation, by whether a link definition has it. */
+const MARKER = {
+  literal:
+    'The text has this marker, but no citation and no link definition stand behind it, so it renders as literal text. Do not present the claim it marks as sourced, and do not cite it.',
+  linked:
+    'The text has this marker and a link definition for it, but no citation stands behind it. Do not present the claim it marks as sourced, and do not cite it.',
 } as const
 
 /** The lines for one citation row, indented under its label. */
@@ -193,12 +210,17 @@ function labelLines(label: string, index: ReadonlyMap<string, Hit>): string[] {
     return [`${head} unknown label, or no longer in this session's audit history: the mod keeps the last ${HISTORY} audits.`]
   }
 
-  const { record, rows } = hit
+  const { record, rows, marker } = hit
   const notes = [
     record.outcome === 'blocked' && 'This result was blocked and never delivered: nothing from it may be cited.',
     rows.length > 1 && `${rows.length} citations in this result have this label.`,
   ].filter((note): note is string => Boolean(note))
-  return [`${head} ${callLine(record)}`, ...notes.map(note => `  note: ${note}`), ...rows.flatMap(row => rowLines(row, record))]
+  return [
+    `${head} ${callLine(record)}`,
+    ...notes.map(note => `  note: ${note}`),
+    ...(marker ? [`  status: no citation. ${marker.literal ? MARKER.literal : MARKER.linked}`] : []),
+    ...rows.flatMap(row => rowLines(row, record)),
+  ]
 }
 
 /** The labels in a call's arguments, or why they can't be read. Repeats are dropped. */

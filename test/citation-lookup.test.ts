@@ -155,6 +155,17 @@ test('a citation with no id is found by its key', () => {
     assert.match(answer, /published: "2026-11-01"/);
 });
 
+test('a marker with no citation is answered as such, not as an unknown label', () => {
+    const withMarkers: LookupRecord = { ...first, uncitedMarkers: [{ label: 'k3f9-c3', literal: true }, { label: 'k3f9-c7', literal: false }] };
+    const answer = answerLookup({ labels: ['K3F9-C3', 'k3f9-c7'] }, [withMarkers]);
+    assert.match(answer, /^\[K3F9-C3\] statistics\(unemployment\) · strip mode$/m);
+    assert.match(answer, /status: no citation\. The text has this marker, but no citation and no link definition stand behind it, so it renders as literal text\. Do not present the claim it marks as sourced/);
+    assert.match(answer, /status: no citation\. The text has this marker and a link definition for it, but no citation stands behind it/);
+    assert.doesNotMatch(answer, /unknown label|url:/);
+    // In a blocked result it carries the blocked note as well.
+    assert.match(answerLookup({ labels: ['k3f9-c3'] }, [{ ...withMarkers, outcome: 'blocked' }]), /note: This result was blocked[\s\S]*status: no citation/);
+});
+
 test('citations that share a label in one result are answered together', () => {
     const twin: LookupRow = { ...passed, name: 'MUM01, again' };
     const answer = answerLookup({ labels: ['k3f9-c1'] }, [{ ...first, citations: [passed, twin] }]);
@@ -232,6 +243,9 @@ test('the report carries what the lookup answers with, and the lookup answers a 
         assert.ok(!answer.includes('data.example.org'));
         assert.ok(!answer.includes('file:'));
         if (process.env.SHOW_LOOKUP) console.log(answer);
+        // The server's [c3] has no citation: the report and the lookup name it as delivered.
+        assert.deepEqual(stored.uncitedMarkers, [{ label: `${prefix}-c3`, literal: true }]);
+        assert.match(answerLookup({ labels: [`${prefix}-c3`] }, [stored]), /status: no citation\. .*renders as literal text/);
         // c6 is flagged in strip mode and delivered with its link, so the lookup gives that link.
         const c6 = answerLookup({ labels: [`${prefix}-c6`] }, [stored]);
         assert.match(c6, /status: flagged/);

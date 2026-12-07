@@ -45,3 +45,10 @@ test('a flagged citation keeps its URL, a stripped one does not', async () => {
   expect(answer).toContain('url: withheld, because the citation was stripped')
   expect(answer.includes('10.20.0.15')).toBe(false)
 })
+
+test('a marker with no citation is answered as having none', async () => {
+  const answer = answerLookup({ labels: ['k3f9-c3'] }, [{ ...AUDIT, uncitedMarkers: [{ label: 'k3f9-c3', literal: true }] }])
+  expect(answer).toContain('status: no citation.')
+  expect(answer).toContain('renders as literal text')
+  expect(answer.includes('unknown label')).toBe(false)
+})

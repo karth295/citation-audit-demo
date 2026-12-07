@@ -183,6 +183,16 @@ test('citation_details answers from the stored audit, and gives no URL for a str
   expect(answer).toContain('[c1] unknown label')
 })
 
+test('citation_details says a marker with no citation has none behind it', async ($, on) => {
+  session(on, STRIPPED)
+  await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'unemployment', tool_use_id: 'call-1' })
+  const ran = await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: ['k3f9-c3'] })
+  const answer = String(ran.result)
+  expect(answer).toContain('[k3f9-c3] statistics(unemployment) · strip mode\n  status: no citation.')
+  expect(answer).toContain('renders as literal text. Do not present the claim it marks as sourced')
+  expect(answer.includes('unknown label')).toBe(false)
+})
+
 test('citation_details before any audit says there is nothing to look up', async ($, on) => {
   session(on, STRIPPED)
   const ran = await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: ['c1'] })
