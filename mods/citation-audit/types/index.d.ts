@@ -11,7 +11,8 @@ export type Finding = {
 export type CitationRow = {
   /**
    * `originalKey` under the call's prefix, unique across the session. For a
-   * citation with an `id` it is the label in the delivered text, `k3f9-c1`.
+   * citation with an `id` it is the label its references and definition are
+   * delivered under, `k3f9-c1` in `[c1][k3f9-c1]`.
    */
   key: string
   /** The citation's `id` as the server sent it, else its `name`, else its index. Findings use these. */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
 import { checkBinding, stripBadCitations } from '../src/citation-checks.ts';
-import { NAMESPACE_INTERCEPTOR, namespaceCitations, namespaceLabel } from '../src/citation-namespace.ts';
+import { NAMESPACE_INTERCEPTOR, namespaceCitations, namespaceLabel, uncitedMarkerLabel } from '../src/citation-namespace.ts';
 import { keyFromSeed, PrefixAllocator, PrefixPermutation } from '../src/citation-prefixes.ts';
 import { callAndAudit, closeHost, connect, MODES, report, startHost, type Host } from '../src/host.ts';
 import type { ValidationOutcome } from '../src/invoker.ts';
@@ -17,7 +17,7 @@ const meta = <T>(citations: T) => ({ [CITATIONS_META_KEY]: citations });
 const prefixed = (label: string) => namespaceLabel('k3f9', label);
 const ids = (result: Parameters<typeof citationsOf>[0]) => (citationsOf(result) as Citation[]).map(citation => citation.id);
 
-test('relabel rewrites every link form, and each new label resolves to the original destination', () => {
+test('relabel rewrites every link form, keeps the visible text, and each new label resolves to the original destination', () => {
     const before = [
         'Marker [c1], full [the text][C2], collapsed [c3][], image ![chart][c1], none [c9].',
         `Multi-line [Foo\n  Bar] and escaped [a\\]b].`,
@@ -32,8 +32,8 @@ test('relabel rewrites every link form, and each new label resolves to the origi
     assert.equal(
         after,
         [
-            'Marker [k3f9-c1], full [the text][k3f9-c2], collapsed [k3f9-c3][], image ![chart][k3f9-c1], none [k3f9-c9].',
-            'Multi-line [k3f9-foo bar] and escaped [k3f9-a\\]b].',
+            'Marker [c1][k3f9-c1], full [the text][k3f9-c2], collapsed [c3][k3f9-c3], image ![chart][k3f9-c1], none [c9][k3f9-c9].',
+            `Multi-line [Foo\n  Bar][k3f9-foo bar] and escaped [a\\]b][k3f9-a\\]b].`,
             '',
             `[k3f9-c1]: ${URL_A}`,
             `[k3f9-c2]: <${URL_B}> "title"`,
@@ -53,7 +53,7 @@ test('relabel rewrites every link form, and each new label resolves to the origi
 test('relabel leaves code spans, fenced and indented code, HTML, escapes, and inline links alone', () => {
     const before = `A [c1], \`[c1]\`, \\[c1\\], [inline](${URL_B}).\n\n${FENCE}\n[c1]: ${URL_B}\n[c1]\n${FENCE}\n\n    [c1]\n\n<div>\n[c1]\n</div>\n\n[c1]: ${URL_A}`;
     const after = relabel(before, prefixed);
-    assert.equal(after, before.replace('A [c1]', 'A [k3f9-c1]').replace(`\n[c1]: ${URL_A}`, `\n[k3f9-c1]: ${URL_A}`));
+    assert.equal(after, before.replace('A [c1]', 'A [c1][k3f9-c1]').replace(`\n[c1]: ${URL_A}`, `\n[k3f9-c1]: ${URL_A}`));
 });
 
 test('a hostile pre-prefixed label is prefixed again, and labels map case-insensitively', () => {
@@ -62,20 +62,38 @@ test('a hostile pre-prefixed label is prefixed again, and labels map case-insens
         _meta: meta([{ id: 'C1' }, { id: 'abcd-c1' }])
     };
     const { result: out } = namespaceCitations(result, { prefix: 'k3f9' });
-    assert.equal(textOf(out), `Mine [k3f9-abcd-c1]. Upper [k3f9-c1] and lower [k3f9-c1].\n\n[k3f9-abcd-c1]: ${URL_B}\n[k3f9-c1]: ${URL_A}`);
+    assert.equal(textOf(out), `Mine [abcd-c1][k3f9-abcd-c1]. Upper [C1][k3f9-c1] and lower [c1][k3f9-c1].\n\n[k3f9-abcd-c1]: ${URL_B}\n[k3f9-c1]: ${URL_A}`);
     assert.deepEqual(ids(out), ['k3f9-c1', 'k3f9-abcd-c1']);
     assert.equal(normalizeLabel('K3F9-C1'), 'k3f9-c1');
 });
 
-test('markers and definitions with no citation, and duplicate ids, are all rewritten', () => {
+test('a marker with a definition or a citation is rewritten, and duplicate ids share a label', () => {
     const result = {
-        content: text(`One [c1]. Orphan [c3]. Dangling [c7].\n\n[c1]: ${URL_A}\n[c7]: ${URL_B}`),
-        _meta: meta([{ id: 'c1' }, { id: 'c1', url: URL_B }])
+        content: text(`One [c1]. Dangling [c7]. Undefined [c5]. Again [c1][].\n\n[c1]: ${URL_A}\n[c7]: ${URL_B}`),
+        _meta: meta([{ id: 'c1' }, { id: 'c1', url: URL_B }, { id: 'c5', url: URL_B }])
     };
     const { result: out, blocks, ids: count } = namespaceCitations(result, { prefix: 'k3f9' });
-    assert.equal(textOf(out), `One [k3f9-c1]. Orphan [k3f9-c3]. Dangling [k3f9-c7].\n\n[k3f9-c1]: ${URL_A}\n[k3f9-c7]: ${URL_B}`);
-    assert.deepEqual(ids(out), ['k3f9-c1', 'k3f9-c1']);
-    assert.deepEqual([blocks, count], [1, 2]);
+    assert.equal(
+        textOf(out),
+        `One [c1][k3f9-c1]. Dangling [c7][k3f9-c7]. Undefined [c5][k3f9-c5]. Again [c1][k3f9-c1].\n\n[k3f9-c1]: ${URL_A}\n[k3f9-c7]: ${URL_B}`
+    );
+    assert.deepEqual(ids(out), ['k3f9-c1', 'k3f9-c1', 'k3f9-c5']);
+    assert.deepEqual([blocks, count], [1, 3]);
+});
+
+test('a marker with no definition and no citation is left as sent, unless it looks prefixed', () => {
+    const result = {
+        content: [...text(`One [c1]. Orphan [c3], [C3][], [text][c3]. Posing [abcd-c1].`), ...text(`Defined in another block [c8].\n\n[c1]: ${URL_A}\n[c8]: ${URL_B}`)],
+        _meta: meta([{ id: 'c1' }])
+    };
+    const { result: out } = namespaceCitations(result, { prefix: 'k3f9' });
+    assert.deepEqual(
+        (out.content as Array<{ text: string }>).map(block => block.text),
+        [
+            'One [c1][k3f9-c1]. Orphan [c3], [C3][], [text][c3]. Posing [abcd-c1][k3f9-abcd-c1].',
+            `Defined in another block [c8][k3f9-c8].\n\n[k3f9-c1]: ${URL_A}\n[k3f9-c8]: ${URL_B}`
+        ]
+    );
 });
 
 test('citations bound by name or pointer, block-level ones, and malformed entries keep their fields', () => {
@@ -110,7 +128,7 @@ test('namespacing after the filter does not rename stripped citations into the o
     };
     const { result: filtered } = await stripBadCitations(result, async () => undefined);
     const { result: out } = namespaceCitations(filtered, { prefix: 'k3f9' });
-    assert.equal(textOf(out), `Good [k3f9-c1]. Bad.\n\n[k3f9-c1]: ${URL_A}`);
+    assert.equal(textOf(out), `Good [c1][k3f9-c1]. Bad.\n\n[k3f9-c1]: ${URL_A}`);
     assert.deepEqual(ids(out), ['k3f9-c1']);
 });
 
@@ -144,12 +162,14 @@ test('report names an uncited marker by the label it is delivered under', () => 
     const rows = report(audit, 'audit');
     assert.deepEqual(
         rows.findings.map(finding => finding.message),
-        ['marker [k3f9-c3] has no citation and no link definition, so it renders as literal text', 'marker [k3f9-c4] has no citation']
+        ['marker [c3] has no citation and no link definition, so it renders as literal text', 'marker [k3f9-c4] has no citation']
     );
+    // A literal marker is delivered as sent; one with a definition is renamed.
     assert.deepEqual(rows.uncitedMarkers, [
-        { label: 'k3f9-c3', literal: true },
+        { label: 'c3', literal: true },
         { label: 'k3f9-c4', literal: false }
     ]);
+    assert.equal(uncitedMarkerLabel('k3f9', { label: 'abcd-c3', literal: true }), 'k3f9-abcd-c3');
     // Without a prefix the label is the server's.
     assert.deepEqual(report({ ...audit, prefix: undefined }, 'audit').uncitedMarkers?.map(marker => marker.label), ['c3', 'c4']);
     // With none, the field is absent.
@@ -209,18 +229,19 @@ test('the namespace mutator runs after the filter, in every mode', async () => {
     const delivered = textOf(audit.delivered!);
     assert.doesNotMatch(delivered, /-c2\]|-c4\]/);
     assert.deepEqual([...parseLinks(delivered).definitions.keys()], ['c1', 'c5', 'c6'].map(id => `${prefix}-${id}`));
-    // The orphan marker is renamed too.
-    assert.match(delivered, new RegExp(`\\[${prefix}-c3\\]`));
+    // The visible text is the server's, and the orphan marker is left as sent.
+    assert.match(delivered, new RegExp(`4\\.8 percent in October 2026 \\[c1\\]\\[${prefix}-c1\\]\\.`));
+    assert.match(delivered, /below 4\.5 percent in 2027 \[c3\]\./);
 
     // Findings on citations report the server's own labels. The orphan marker
-    // has no row, so its finding and `uncitedMarkers` name the delivered label.
+    // has no row, so its finding and `uncitedMarkers` name the label as delivered.
     const rows = report(audit, 'strip');
     assert.ok(rows.findings.some(finding => finding.message.startsWith('quoted text does not appear')));
     assert.deepEqual(
         rows.findings.filter(finding => finding.path === 'content' && finding.message.startsWith('marker')).map(finding => finding.message),
-        [`marker [${prefix}-c3] has no citation and no link definition, so it renders as literal text`]
+        ['marker [c3] has no citation and no link definition, so it renders as literal text']
     );
-    assert.deepEqual(rows.uncitedMarkers, [{ label: `${prefix}-c3`, literal: true }]);
+    assert.deepEqual(rows.uncitedMarkers, [{ label: 'c3', literal: true }]);
     assert.ok(parseLinks(delivered).markers.has(rows.uncitedMarkers![0]!.label));
     // The interceptor's own message is unchanged.
     const binding = audit.validation.outcomes.find(outcome => outcome.interceptor === 'citation-binding')!;

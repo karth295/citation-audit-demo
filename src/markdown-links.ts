@@ -243,16 +243,25 @@ export function unlink(text: string, labels: Set<string>, names: Set<string>): s
  * so they keep resolving. `mapping` gets the normalized label and returns the
  * new label, or undefined to leave it. The new label is written as given, so
  * it must be a valid CommonMark label: no unescaped brackets, at most 999
- * characters. For a collapsed or shortcut reference the label is also the
- * link text, so the text changes too. Edits are made at the parser's source
+ * characters. The link text is kept as written: a collapsed or shortcut
+ * reference becomes a full one, so `[c1]` and `[c1][]` become `[c1][new]`
+ * and `![c1]` becomes `![c1][new]`. A shortcut is never followed by a link
+ * label, or it would have parsed as a full reference, so the appended label
+ * cannot join with what follows. Edits are made at the parser's source
  * offsets, so code, raw HTML, and escaped brackets are never touched.
  */
 export function relabel(text: string, mapping: (label: string) => string | undefined): string {
     const { definitions, references } = scan(text);
     const edits: Array<Span & { insert: string }> = [];
-    for (const { label, labelSpan } of [...definitions, ...references]) {
+    for (const { label, labelSpan } of definitions) {
         const insert = mapping(label);
         if (insert !== undefined) edits.push({ ...labelSpan, insert });
+    }
+    for (const { label, kind, labelSpan, end } of references) {
+        const insert = mapping(label);
+        if (insert === undefined) continue;
+        if (kind === 'full') edits.push({ ...labelSpan, insert });
+        else edits.push({ start: kind === 'collapsed' ? end - 2 : end, end, insert: `[${insert}]` });
     }
     let out = text;
     for (const edit of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, edit.start) + edit.insert + out.slice(edit.end);

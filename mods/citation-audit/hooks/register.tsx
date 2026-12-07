@@ -54,10 +54,13 @@ function hasLabel(c: CitationRow): boolean {
   return c.originalKey !== c.name && !/^#\d+$/.test(c.originalKey)
 }
 
-/** How the model's note names a citation: a delivered label in brackets, else the name or key. */
+/**
+ * How the model's note names a citation: as the text references it,
+ * `[c1][k3f9-c1]`, the visible label then the delivered one, else the name or key.
+ */
 function refOf(c: CitationRow): string {
   if (!hasLabel(c)) return c.name ?? c.key
-  return c.status === 'stripped' ? c.key : `[${c.key}]`
+  return c.status === 'stripped' ? c.key : `[${c.originalKey}][${c.key}]`
 }
 
 function citationLine(c: CitationRow): string {

@@ -23,7 +23,7 @@ To start Claude Code somewhere else, set the mod's `demoDir` option to the clone
 
 Ask for statistics on `unemployment`, `population`, or `inflation`.
 
-- The model receives the audited text and a note listing which citations passed, were stripped, or were flagged. Each tool call's labels carry a prefix, such as `[k3f9-c1]`, unique in the session, so labels from two tool calls never collide. The `citation-namespace` interceptor writes them, and the mod passes them on as given: the note shows those labels and tells the model to keep the bracketed labels and link definitions exactly as given when it uses a figure, so the host can tie each claim to its source.
+- The model receives the audited text and a note listing which citations passed, were stripped, or were flagged. Each tool call's references and link definitions carry a prefix, unique in the session, so labels from two tool calls never collide, while the visible text stays the server's: `[c1]` arrives as `[c1][k3f9-c1]`, which renders as "c1". The `citation-namespace` interceptor writes them, and the mod passes them on as given: the note names each citation in that form and tells the model to keep the bracketed labels and link definitions exactly as given when it uses a figure, so the host can tie each claim to its source.
 - A band above the prompt shows the last audit, one line per citation. Only a passed citation is drawn as a link, with its license, who to credit, and an `open` button.
 - The same lines appear under the tool call's row.
 - An answer with no citations gets a warning line.

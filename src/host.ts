@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 import { citationIndex, listCitations, uncitedMarkerMessage, type QuoteOutcome, type Stripped, type UncitedMarker } from './citation-checks.ts';
-import { NAMESPACE_INTERCEPTOR, namespaceLabel, SEPARATOR } from './citation-namespace.ts';
+import { NAMESPACE_INTERCEPTOR, namespaceLabel, SEPARATOR, uncitedMarkerLabel } from './citation-namespace.ts';
 import { PrefixAllocator } from './citation-prefixes.ts';
 import {
     discover,
@@ -170,7 +170,8 @@ export interface Finding {
 export interface CitationRow {
     /**
      * `originalKey` under the call's prefix, unique across the session. For a
-     * citation with an `id` it is the label in the delivered text, `k3f9-c1`.
+     * citation with an `id` it is the label its references and definition are
+     * delivered under, `k3f9-c1` in `[c1][k3f9-c1]`.
      */
     key: string;
     /** The citation's `id` as the server sent it, else its `name`, else its index. Findings use these. */
@@ -229,11 +230,12 @@ export function report(audit: Audit, mode: AuditMode): AuditReport {
         return id === undefined ? `${prefix}${SEPARATOR}${key}` : namespaceLabel(prefix, id);
     };
 
-    // An uncited marker has no row to carry the call-scoped key, and the
-    // namespace mutator renamed it in the text, so its finding names the label as delivered.
+    // An uncited marker has no row to carry the call-scoped key. The namespace
+    // mutator leaves a literal one as sent and renames one with a definition,
+    // so its finding names the label as delivered.
     const binding = audit.validation.outcomes.find(outcome => outcome.interceptor === 'citation-binding')?.result?.info;
     const marked = ((binding?.uncitedMarkers ?? []) as UncitedMarker[]).map(
-        marker => [marker, prefix ? { ...marker, label: namespaceLabel(prefix, marker.label) } : marker] as const
+        marker => [marker, prefix ? { ...marker, label: uncitedMarkerLabel(prefix, marker) } : marker] as const
     );
     const renamed = new Map(marked.map(([server, delivered]) => [uncitedMarkerMessage(server), uncitedMarkerMessage(delivered)]));
     const findings: Finding[] = audit.validation.outcomes.flatMap(messagesOf).map(finding => {

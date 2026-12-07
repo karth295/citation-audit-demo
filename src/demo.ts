@@ -174,7 +174,7 @@ for (const topic of ['population', 'unemployment']) {
     const delivered = parseLinks(textOf(audit.delivered!)).definitions.get(label);
     const id = citationList(audit.delivered!).find(citation => citation.id === label)?.id ?? '(none)';
     console.log(`statistics(${topic}), prefix ${audit.prefix}: the server's [c1] -> ${sent}`);
-    console.log(`    delivered as [${label}] -> ${delivered}, citation id ${id}`);
+    console.log(`    delivered as [c1][${label}] -> ${delivered}, citation id ${id}`);
 }
 console.log(`Prefixes this host has given out, one per tool call: ${given.join(', ')}`);
 

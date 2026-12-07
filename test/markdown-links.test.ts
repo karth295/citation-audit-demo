@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { normalizeLabel, parseLinks, unlink } from '../src/markdown-links.ts';
+import type { Nodes } from 'mdast';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { toString } from 'mdast-util-to-string';
+
+import { normalizeLabel, parseLinks, relabel, unlink } from '../src/markdown-links.ts';
 
 const URL_A = 'https://example.com/a';
 const EVIL = 'https://evil.example/x';
@@ -151,4 +155,46 @@ test('unlink removes a definition in a block quote, keeps link text as markdown,
     assert.equal(unlink(`A [*the* case][c1] and [c1][].\n\n[c1]: ${URL_A}`, new Set(['c1']), new Set()), 'A *the* case and c1.\n');
     assert.equal(unlink(`A ![chart][c1] B.\n\n[c1]: ${URL_A}`, new Set(['c1']), new Set()), 'A chart B.\n');
     assert.equal(unlink(`A [**Named**](${URL_A}) and [Other](${URL_A}).`, new Set(), new Set(['Named'])), `A **Named** and [Other](${URL_A}).`);
+});
+
+/** Every reference the parser finds, with its kind, label, and visible text. */
+const references = (text: string) => {
+    const found: Array<[string, string, string]> = [];
+    const walk = (node: Nodes) => {
+        if (node.type === 'linkReference' || node.type === 'imageReference') {
+            found.push([node.referenceType, node.identifier, node.type === 'imageReference' ? (node.alt ?? '') : toString(node)]);
+        }
+        if ('children' in node) for (const child of node.children) walk(child);
+    };
+    walk(fromMarkdown(text));
+    return found;
+};
+
+test('relabel turns each reference into one full reference that keeps its visible text', () => {
+    const k = (label: string) => `k3f9-${label}`;
+    const cases: Array<[string, string, Array<[string, string, string]>]> = [
+        ['Two [c1] [c2].', 'Two [c1][k3f9-c1] [c2][k3f9-c2].', [['full', 'k3f9-c1', 'c1'], ['full', 'k3f9-c2', 'c2']]],
+        ['Collapsed [C1][].', 'Collapsed [C1][k3f9-c1].', [['full', 'k3f9-c1', 'C1']]],
+        ['Full [the text][c2].', 'Full [the text][k3f9-c2].', [['full', 'k3f9-c2', 'the text']]],
+        ['Image ![c1] and ![alt][c2].', 'Image ![c1][k3f9-c1] and ![alt][k3f9-c2].', [['full', 'k3f9-c1', 'c1'], ['full', 'k3f9-c2', 'alt']]],
+        ['Emphasis *[c1]*, then [*c2*].', 'Emphasis *[c1][k3f9-c1]*, then [*c2*][k3f9-*c2*].', [['full', 'k3f9-c1', 'c1'], ['full', 'k3f9-*c2*', 'c2']]],
+        ['Escaped [a\\]b].', 'Escaped [a\\]b][k3f9-a\\]b].', [['full', 'k3f9-a\\]b', 'a]b']]],
+        ['Not a link [c1](no destination.', 'Not a link [c1][k3f9-c1](no destination.', [['full', 'k3f9-c1', 'c1']]],
+        ['A paragraph\n[c1]: is not a definition here.', 'A paragraph\n[c1][k3f9-c1]: is not a definition here.', [['full', 'k3f9-c1', 'c1']]]
+    ];
+    const definitions = `\n\n[c1]: ${URL_A}\n[c2]: ${URL_A}\n[*c2*]: ${URL_A}\n[a\\]b]: ${URL_A}`;
+    const rewritten = `\n\n[k3f9-c1]: ${URL_A}\n[k3f9-c2]: ${URL_A}\n[k3f9-*c2*]: ${URL_A}\n[k3f9-a\\]b]: ${URL_A}`;
+    for (const [before, after, parsed] of cases) {
+        assert.equal(relabel(before + definitions, k), after + rewritten, before);
+        assert.deepEqual(references(after + rewritten), parsed, before);
+        assert.equal(parseLinks(after + rewritten).definitions.size, 4, before);
+    }
+});
+
+test('relabel leaves a reference alone when the mapping does, and a label in code is never a reference', () => {
+    const text = `Kept [c3] and [c1]. Code \`[c1]\`.\n\n[c1]: ${URL_A}`;
+    assert.equal(
+        relabel(text, label => (label === 'c1' ? `k3f9-${label}` : undefined)),
+        `Kept [c3] and [c1][k3f9-c1]. Code \`[c1]\`.\n\n[k3f9-c1]: ${URL_A}`
+    );
 });

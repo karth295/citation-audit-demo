@@ -2,12 +2,13 @@
 // to one tool result, so two results in one session can both cite `[c1]`
 // with different destinations. The invoker gives each tool call a prefix
 // from src/citation-prefixes.ts, and the `citation-namespace` mutator
-// rewrites every label in the result under it: `[c1]` becomes `[k3f9-c1]`.
-// Neither SEP defines this. See docs/sep-divergences.md.
+// rewrites the labels in the result under it, keeping the visible text:
+// `[c1]` becomes `[c1][k3f9-c1]`. Neither SEP defines this. See
+// docs/sep-divergences.md.
 import { z } from 'zod';
 
-import { normalizeLabel, relabel } from './markdown-links.ts';
-import { citationsOf, mapText, withCitations, type CitedToolResult } from './types.ts';
+import { normalizeLabel, parseLinks, relabel } from './markdown-links.ts';
+import { citationsOf, mapText, textOf, withCitations, type CitedToolResult } from './types.ts';
 
 export const NAMESPACE_INTERCEPTOR = 'citation-namespace';
 
@@ -43,23 +44,40 @@ export interface NamespaceOutput {
     ids: number;
 }
 
+// A label some tool call's prefix could have produced.
+const PREFIXED = new RegExp(`^[a-z0-9]{${PREFIX_LENGTH}}${SEPARATOR}`);
+
 /**
- * Rewrites every link label in the result's text, with or without a citation,
- * and every string `id` in its citations, under the call's prefix. Citations
- * bound by `name` or `pointer`, and block-level ones with no `id`, keep their
- * fields. A malformed citations value or entry is left as it is.
+ * Rewrites the link labels in the result's text, and every string `id` in its
+ * citations, under the call's prefix. The visible text stays the server's:
+ * `[c1]` becomes `[c1][k3f9-c1]`, `[text][c2]` becomes `[text][k3f9-c2]`, and
+ * `[c1]: url` becomes `[k3f9-c1]: url`. A marker with no definition and no
+ * citation renders as literal text either way, so it is left as sent, unless
+ * it is shaped like a prefixed label, so a server cannot write another tool
+ * call's label. Citations bound by `name` or `pointer`, and block-level ones
+ * with no `id`, keep their fields. A malformed citations value or entry is
+ * left as it is.
  */
+/** The label a marker with no citation is delivered under. `literal`: no definition has the label either. */
+export function uncitedMarkerLabel(prefix: string, { label, literal }: { label: string; literal: boolean }): string {
+    return literal && !PREFIXED.test(label) ? label : namespaceLabel(prefix, label);
+}
+
 export function namespaceCitations(result: CitedToolResult, config: NamespaceConfig): NamespaceOutput {
     const { prefix } = NamespaceConfigSchema.parse(config);
+    const raw = citationsOf(result);
+    const bound = new Set(parseLinks(textOf(result)).definitions.keys());
+    if (Array.isArray(raw)) {
+        for (const entry of raw) if (entry && typeof entry === 'object' && typeof entry.id === 'string') bound.add(normalizeLabel(entry.id));
+    }
     let blocks = 0;
     let rewritten = mapText(result, text => {
-        const out = relabel(text, label => namespaceLabel(prefix, label));
+        const out = relabel(text, label => (bound.has(label) || PREFIXED.test(label) ? namespaceLabel(prefix, label) : undefined));
         if (out !== text) blocks++;
         return out;
     });
 
     let ids = 0;
-    const raw = citationsOf(result);
     if (Array.isArray(raw)) {
         const citations = raw.map(entry => {
             if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string') return entry;
