@@ -19,6 +19,7 @@ const STRIPPED: AuditReport = {
       license: 'CC BY 4.0',
       licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
       credit: 'Central Statistics Office',
+      publisher: 'Central Statistics Office',
       reasons: [],
       text: '"MUM01C02","Seasonally Adjusted Monthly Unemployment Rate","202610","2026 October","316","15 - 74 years","-","Both sexes","%","4.8"',
       lastModified: '2026-11-04',
@@ -176,6 +177,7 @@ test('citation_details answers from the stored audit, and gives no URL for a str
   expect(answer).toContain('[k3f9-c1] statistics(unemployment) · strip mode\n')
   expect(answer).toContain('url: https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment')
   expect(answer).toContain('data last modified: "2026-11-04"')
+  expect(answer).toContain('  publisher: "Central Statistics Office"\n')
   expect(answer).toContain('attribution: "Source: MUM01 - Seasonally Adjusted Monthly Unemployment, Central Statistics Office, licensed CC BY 4.0"')
   expect(answer).toContain('url: withheld, because the citation was stripped')
   expect(answer).toContain('quote (not found in the source): "The rate was 9.9 percent."')

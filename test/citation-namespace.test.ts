@@ -295,6 +295,7 @@ test('every population citation passes, including the Commons map and its thumbn
         license: 'CC BY-SA 4.0',
         licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
         credit: 'Austiger',
+        author: 'Austiger',
         reasons: [],
         datePublished: '2021-12-21',
         thumbnailUrl: map.thumbnailUrl

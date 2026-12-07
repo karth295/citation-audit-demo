@@ -32,6 +32,7 @@ const passed: LookupRow = {
     license: 'CC BY 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
     credit: 'Central Statistics Office',
+    publisher: 'Central Statistics Office',
     reasons: [],
     text: '"MUM01C02","Seasonally Adjusted Monthly Unemployment Rate","202610","2026 October","316","15 - 74 years","-","Both sexes","%","4.8"',
     description: 'Monthly unemployment, seasonally adjusted',
@@ -46,6 +47,7 @@ const stripped: LookupRow = {
     status: 'stripped',
     license: 'CC BY 4.0',
     credit: 'Portal staging',
+    publisher: 'Portal staging',
     reasons: [`private, loopback, or link-local address: ${STAGING}`],
     thumbnailUrl: 'file:///srv/ckan/storage/regional-chart.png'
 };
@@ -111,6 +113,19 @@ test('a stripped citation never gives its URL, even in its reasons', () => {
     assert.match(answer, /thumbnail: withheld, because the citation was stripped/);
     assert.ok(!answer.includes('file:'), answer);
     assert.doesNotMatch(answer, /attribution:/);
+});
+
+test('the credited party is named as publisher, author, or both, by the fields the citation has', () => {
+    const answerFor = (row: Partial<LookupRow>) => answerLookup({ labels: ['k3f9-c1'] }, [{ ...first, citations: [{ ...passed, publisher: undefined, author: undefined, ...row }] }]);
+    const byAuthor = answerFor({ credit: 'Austiger', author: 'Austiger' });
+    assert.match(byAuthor, /^  author: "Austiger"$/m);
+    assert.doesNotMatch(byAuthor, /publisher:/);
+    const both = answerFor({ credit: 'Central Statistics Office', publisher: 'Central Statistics Office', author: 'Labour Market Unit' });
+    assert.match(both, /^  publisher: "Central Statistics Office"\n  author: "Labour Market Unit"$/m);
+    // A row with neither field names its credit as such.
+    const neither = answerFor({ credit: 'Central Statistics Office' });
+    assert.match(neither, /^  credit: "Central Statistics Office"$/m);
+    assert.doesNotMatch(neither, /publisher:|author:/);
 });
 
 test('a passed citation gives its thumbnail', () => {
@@ -263,6 +278,9 @@ test('the report carries what the lookup answers with, and the lookup answers a 
             map
         );
         assert.match(map, /attribution: "Source: Population density of Ireland counties \(2016\), Austiger, licensed CC BY-SA 4.0"/);
+        // The Commons map names an author and no publisher.
+        assert.match(map, /^  author: "Austiger"$/m);
+        assert.doesNotMatch(map, /publisher:/);
         if (process.env.SHOW_LOOKUP) console.log(map);
     } finally {
         await closeHost(host);

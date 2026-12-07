@@ -60,7 +60,7 @@ The mod registers `citation_details` with `$.tool.register` and answers it in a 
 - A marker in the text with no citation, such as the unemployment result's `[k3f9-c3]`, is in the report's `uncitedMarkers`. The lookup answers that it has no citation behind it, so the claim it marks is not sourced.
 - The mod keeps the last 50 audits. A label in none of them is answered as unknown, or no longer in the session's audit history.
 - A stripped citation, or any citation in a blocked result, gets no URL, no thumbnail, and no attribution line, and URLs in its reasons are withheld, so its link can't be rebuilt from the answer. A flagged citation was delivered with its link, so it gets its URL, its thumbnail, and its reasons in full, but no attribution line: only a passed citation gets one.
-- Name, description, quote, publisher, license, and dates come from the server. They are cut at a few hundred characters, have control and bidirectional characters removed, and are shown in double quotes under a line saying they are data, not instructions.
+- Name, description, quote, publisher, author, license, and dates come from the server. They are cut at a few hundred characters, have control and bidirectional characters removed, and are shown in double quotes under a line saying they are data, not instructions.
 
 The report carries the quoted `text`, `description`, `pointer`, `datePublished`, `mcp:annotations.lastModified`, and the license URL for this. `isDeferred: false` keeps the tool's description in the prompt, which needs Claude Code v2.1.293 or later.
 

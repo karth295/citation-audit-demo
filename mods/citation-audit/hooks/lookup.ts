@@ -20,7 +20,7 @@ export const TOOL_SPEC = {
   name: TOOL_NAME,
   description: [
     "Looks up citations from this session's audited statistics results by label, exactly as it appears in the tool result, such as k3f9-c1.",
-    "Answers from the citation-audit mod's record of each audit, not from the server: each citation's status (passed, flagged, or stripped) and the reasons, its name, publisher, license, the date its data was last modified, the row it quotes and whether the quote was verified, its description, its thumbnail image, and an attribution line to reuse.",
+    "Answers from the citation-audit mod's record of each audit, not from the server: each citation's status (passed, flagged, or stripped) and the reasons, its name, publisher or author, license, the date its data was last modified, the row it quotes and whether the quote was verified, its description, its thumbnail image, and an attribution line to reuse.",
     'Gives no URL or thumbnail for a citation that was stripped from the result.',
     `Ask about up to ${MAX_LABELS} labels in one call.`,
   ].join(' '),
@@ -53,6 +53,8 @@ export type LookupRow = {
   /** The license as the server wrote it, when it is a URL. */
   licenseUrl?: string
   credit?: string
+  publisher?: string
+  author?: string
   reasons: readonly string[]
   /** The citation's quoted `text`. */
   text?: string
@@ -190,7 +192,9 @@ function rowLines(row: LookupRow, record: LookupRecord): string[] {
     row.name && `  name: ${quoted(row.name, LIMITS.name)}`,
     row.url && link('url', row.url),
     row.thumbnailUrl && link('thumbnail', row.thumbnailUrl),
-    row.credit && `  publisher: ${quoted(row.credit, LIMITS.credit)}`,
+    row.publisher && `  publisher: ${quoted(row.publisher, LIMITS.credit)}`,
+    row.author && `  author: ${quoted(row.author, LIMITS.credit)}`,
+    !row.publisher && !row.author && row.credit && `  credit: ${quoted(row.credit, LIMITS.credit)}`,
     row.license && `  license: ${quoted(row.license, LIMITS.license)}${row.licenseUrl ? ` ${quoted(row.licenseUrl, LIMITS.url)}` : ''}`,
     row.datePublished && `  published: ${quoted(row.datePublished, LIMITS.date)}`,
     row.lastModified && `  data last modified: ${quoted(row.lastModified, LIMITS.date)}`,

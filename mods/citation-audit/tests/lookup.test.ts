@@ -52,3 +52,10 @@ test('a marker with no citation is answered as having none', async () => {
   expect(answer).toContain('renders as literal text')
   expect(answer.includes('unknown label')).toBe(false)
 })
+
+test('an author is named as the author, not the publisher', async () => {
+  const map = { key: 'k3f9-c3', originalKey: 'c3', name: 'Population density of Ireland counties (2016)', status: 'passed' as const, credit: 'Austiger', author: 'Austiger', license: 'CC BY-SA 4.0', reasons: [] }
+  const answer = answerLookup({ labels: ['k3f9-c3'] }, [{ ...AUDIT, citations: [map] }])
+  expect(answer).toContain('  author: "Austiger"')
+  expect(answer.includes('publisher:')).toBe(false)
+})

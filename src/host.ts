@@ -187,6 +187,10 @@ export interface CitationRow {
     licenseUrl?: string;
     /** The publisher or author to credit. */
     credit?: string;
+    /** The name of the citation's `publisher`. */
+    publisher?: string;
+    /** The name of the citation's `author`. */
+    author?: string;
     reasons: string[];
     /** The quoted `text`. */
     text?: string;

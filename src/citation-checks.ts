@@ -110,6 +110,10 @@ export interface CitationInfo {
     license?: string;
     /** The name of the `publisher`, else of the `author`. */
     credit?: string;
+    /** The name of the `publisher`. */
+    publisher?: string;
+    /** The name of the `author`. */
+    author?: string;
     /** The quoted `text`. */
     text?: string;
     description?: string;
@@ -133,7 +137,9 @@ export function listCitations(result: CitedToolResult): CitationInfo[] {
             return { index, key: id ?? name ?? `#${index}`, ...(id && { id }), ...(name && { name }), quotes: false };
         }
         const url = destination(citation, links);
-        const credit = partyName(citation.publisher) ?? partyName(citation.author);
+        const publisher = partyName(citation.publisher);
+        const author = partyName(citation.author);
+        const credit = publisher ?? author;
         const lastModified = citation['mcp:annotations']?.lastModified;
         return {
             index,
@@ -144,6 +150,8 @@ export function listCitations(result: CitedToolResult): CitationInfo[] {
             quotes: Boolean(citation.text),
             ...(citation.license && { license: citation.license }),
             ...(credit && { credit }),
+            ...(publisher && { publisher }),
+            ...(author && { author }),
             ...(citation.text && { text: citation.text }),
             ...(citation.description && { description: citation.description }),
             ...(citation.pointer !== undefined && { pointer: citation.pointer }),
