@@ -222,8 +222,10 @@ function contextFor(report: AuditReport): string {
   const example = delivered ?? report.citations.find(hasLabel)
   return [
     `Citation audit (mode ${report.mode}): ${counts(report.citations)}.`,
-    ...(delivered ? ['When you use a figure, keep its bracketed label and link definition exactly as given, so the host can tie the claim to its source.'] : []),
-    ...(example ? [lookupHint(LOOKUP_TOOL, example.key)] : []),
+    ...(delivered
+      ? [`When you use a figure, keep its link and link definition exactly as given, such as ${refOf(delivered)} and [${delivered.key}]: <url>, so the host can tie the claim to its source.`]
+      : []),
+    ...(example ? [lookupHint(LOOKUP_TOOL, example.key, example === delivered ? example.originalKey : undefined)] : []),
     ...(by('passed').length ? ['Citations that passed every check:', ...by('passed').map(c => `- ${citationLine(c)}`)] : []),
     ...(by('stripped').length
       ? ['Removed from the result because a check failed. Those claims are now uncited, so do not present them as sourced:', ...by('stripped').map(withReasons)]

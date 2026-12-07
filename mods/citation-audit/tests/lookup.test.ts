@@ -9,6 +9,7 @@ const AUDIT: LookupRecord = {
   id: 'call-1',
   topic: 'unemployment',
   mode: 'strip',
+  prefix: 'k3f9',
   outcome: 'delivered',
   citations: [
     { key: 'k3f9-c1', originalKey: 'c1', name: 'MUM01 - Seasonally Adjusted Monthly Unemployment', url: URL_C1, status: 'passed', quote: 'verified', license: 'CC BY 4.0', credit: 'Central Statistics Office', reasons: [] },
@@ -32,9 +33,17 @@ test('a passed citation gets its URL and attribution, a stripped one neither', a
 })
 
 test('a label no stored audit has is answered as unknown', async () => {
-  const answer = answerLookup({ labels: ['zz00-c1', 'c1'] }, [AUDIT])
+  const answer = answerLookup({ labels: ['zz00-c1', 'c9'] }, [AUDIT])
   expect(answer).toContain("[zz00-c1] unknown label, or no longer in this session's audit history")
-  expect(answer).toContain('[c1] unknown label')
+  expect(answer).toContain('[c9] unknown label')
+})
+
+test('a bare label resolves when one tool call has it, and lists the candidates when several do', async () => {
+  expect(answerLookup({ labels: ['c1'] }, [AUDIT])).toContain('[c1] resolved to [k3f9-c1]: statistics(unemployment) · strip mode')
+  const other = { ...AUDIT, id: 'call-2', topic: 'population', prefix: 'm2x7', citations: [{ ...AUDIT.citations[0]!, key: 'm2x7-c1', name: 'PEA01' }] }
+  const answer = answerLookup({ labels: ['c1'] }, [AUDIT, other])
+  expect(answer).toContain('  - k3f9-c1: statistics(unemployment) · strip mode · "MUM01 - Seasonally Adjusted Monthly Unemployment"')
+  expect(answer).toContain('  - m2x7-c1: statistics(population) · strip mode · "PEA01"')
 })
 
 test('a flagged citation keeps its URL, a stripped one does not', async () => {
@@ -47,7 +56,7 @@ test('a flagged citation keeps its URL, a stripped one does not', async () => {
 })
 
 test('a marker with no citation is answered as having none', async () => {
-  const answer = answerLookup({ labels: ['k3f9-c3'] }, [{ ...AUDIT, uncitedMarkers: [{ label: 'k3f9-c3', literal: true }] }])
+  const answer = answerLookup({ labels: ['k3f9-c3', 'c3'] }, [{ ...AUDIT, uncitedMarkers: [{ label: 'c3', literal: true }] }])
   expect(answer).toContain('status: no citation.')
   expect(answer).toContain('renders as literal text')
   expect(answer.includes('unknown label')).toBe(false)

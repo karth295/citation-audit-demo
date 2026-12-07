@@ -69,7 +69,7 @@ const command = (args: string) => ({ command: 'citation-audit', args }) as Comma
 const writes: { key: string; value: unknown }[] = []
 
 /** Stands in for the engine and for src/audit-cli.ts, which prints `report`. */
-function session(on: On, report: AuditReport, exitCode = 0) {
+function session(on: On, reports: AuditReport | AuditReport[], exitCode = 0) {
   const runs: { argv: readonly string[]; cwd?: string; stdin?: string; allocator?: unknown }[] = []
   writes.length = 0
   on('state.set', (_, e, next) => {
@@ -83,6 +83,8 @@ function session(on: On, report: AuditReport, exitCode = 0) {
     // The allocator as last written when the audit starts.
     const allocator = writes.findLast(write => write.key === 'prefixAllocator')?.value
     runs.push({ argv: e.argv, cwd: e.init?.cwd, stdin: e.init?.stdin, allocator })
+    // One report per audit, in order; the last one repeats.
+    const report = Array.isArray(reports) ? reports[Math.min(runs.length, reports.length) - 1] : reports
     return { value: { exitCode, stdout: JSON.stringify(report), stderr: 'boom', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   return runs
@@ -102,11 +104,11 @@ test('a statistics call is answered with the audited content and a note for the 
   expect(ran.result).toEqual(STRIPPED.content)
   expect(ran.context?.[0]).toContain('(mode strip): 1 passed, 1 stripped')
   expect(ran.context?.[0]).toContain('- [c1][k3f9-c1]  MUM01')
-  expect(ran.context?.[0]).toContain('When you use a figure, keep its bracketed label and link definition exactly as given')
+  expect(ran.context?.[0]).toContain('When you use a figure, keep its link and link definition exactly as given, such as [c1][k3f9-c1] and [k3f9-c1]: <url>,')
   expect(String(ran.context?.[0]).includes('tool call')).toBe(false)
   expect(ran.context?.[0]).toContain('- k3f9-c2 quoted text does not appear')
   expect(ran.context?.[0]).toContain('- warn: marker [c3] has no citation and no link definition')
-  expect(ran.context?.[0]).toContain('Call mcp__citation-audit__citation_details with labels such as "k3f9-c1"')
+  expect(ran.context?.[0]).toContain(`Call mcp__citation-audit__citation_details with labels such as "k3f9-c1", the label in the link's reference part (k3f9-c1 in [c1][k3f9-c1]), not its visible text,`)
 })
 
 test('a citation with no id is named in the note and marked as having no label, never by its key', async ($, on) => {
@@ -165,7 +167,7 @@ test("the note withholds a stripped citation's URLs, as citation_details does, a
   expect(note).toContain('- k3f9-c4 private, loopback, or link-local address: [URL withheld]; scheme "file" is not in the allow-list (https): [URL withheld]')
   expect(note.includes('10.20.0.15')).toBe(false)
   expect(note.includes('file:')).toBe(false)
-  expect(note).toContain(`- [k3f9-c6] license requires attribution and the citation names no \`publisher\` or \`author\`: ${license}`)
+  expect(note).toContain(`- [c6][k3f9-c6] license requires attribution and the citation names no \`publisher\` or \`author\`: ${license}`)
 })
 
 test('citation_details answers from the stored audit, and gives no URL for a stripped citation', async ($, on) => {
@@ -182,7 +184,33 @@ test('citation_details answers from the stored audit, and gives no URL for a str
   expect(answer).toContain('url: withheld, because the citation was stripped')
   expect(answer).toContain('quote (not found in the source): "The rate was 9.9 percent."')
   expect(answer).toContain("[zz00-c1] unknown label, or no longer in this session's audit history: the mod keeps the last 50 audits.")
-  expect(answer).toContain('[c1] unknown label')
+  // The visible text alone resolves, as one audit has a c1.
+  expect(answer).toContain('[c1] resolved to [k3f9-c1]: statistics(unemployment) · strip mode\n')
+})
+
+test('citation_details lists the tool calls a bare label could mean, and each namespaced label finds its own', async ($, on) => {
+  const population: AuditReport = {
+    mode: 'audit',
+    prefix: 'm2x7',
+    outcome: 'delivered',
+    content: [{ type: 'text', text: 'Population 5,525,600 [c1][m2x7-c1].\n\n[m2x7-c1]: https://data.gov.ie/dataset/pea01-population-estimates-persons-in-april' }],
+    citations: [{ key: 'm2x7-c1', originalKey: 'c1', name: 'PEA01 - Population Estimates (Persons in April)', url: 'https://data.gov.ie/dataset/pea01-population-estimates-persons-in-april', status: 'passed', reasons: [] }],
+    findings: [],
+  }
+  session(on, [STRIPPED, population])
+  await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'unemployment', tool_use_id: 'call-1' })
+  const ran = await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'population', tool_use_id: 'call-2' })
+  expect(ran.context?.[0]).toContain('- [c1][m2x7-c1]  PEA01')
+
+  const bare = String((await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: ['c1'] })).result)
+  expect(bare).toContain(`[c1] is the visible text of 2 labels from different tool calls. Pass the one you mean, from the link's reference part, such as "k3f9-c1" in [c1][k3f9-c1]:`)
+  expect(bare).toContain('  - k3f9-c1: statistics(unemployment) · strip mode · "MUM01 - Seasonally Adjusted Monthly Unemployment"')
+  expect(bare).toContain('  - m2x7-c1: statistics(population) · audit mode · "PEA01 - Population Estimates (Persons in April)"')
+  expect(bare.includes('url:')).toBe(false)
+
+  const full = String((await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: ['m2x7-c1'] })).result)
+  expect(full).toContain('[m2x7-c1] statistics(population) · audit mode\n')
+  expect(full).toContain('url: https://data.gov.ie/dataset/pea01-population-estimates-persons-in-april')
 })
 
 test('citation_details says a marker with no citation has none behind it', async ($, on) => {
@@ -193,6 +221,10 @@ test('citation_details says a marker with no citation has none behind it', async
   expect(answer).toContain('[k3f9-c3] statistics(unemployment) · strip mode\n  status: no citation.')
   expect(answer).toContain('renders as literal text. Do not present the claim it marks as sourced')
   expect(answer.includes('unknown label')).toBe(false)
+  // The marker is delivered as the server sent it, [c3], so the bare label finds it too.
+  const bare = String((await $.tool.call({ tool: 'mcp__citation-audit__citation_details', labels: ['c3'] })).result)
+  expect(bare).toContain('[c3] resolved to [k3f9-c3]: statistics(unemployment) · strip mode\n')
+  expect(bare).toContain('status: no citation.')
 })
 
 test('citation_details before any audit says there is nothing to look up', async ($, on) => {

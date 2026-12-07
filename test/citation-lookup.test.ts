@@ -63,11 +63,12 @@ const flagged: LookupRow = {
     reasons: ['license requires attribution and the citation names no `publisher` or `author`: https://creativecommons.org/licenses/by-sa/4.0/']
 };
 
-const first: LookupRecord = { id: 'call-1', topic: 'unemployment', mode: 'strip', outcome: 'delivered', citations: [passed, stripped, flagged] };
+const first: LookupRecord = { id: 'call-1', topic: 'unemployment', mode: 'strip', prefix: 'k3f9', outcome: 'delivered', citations: [passed, stripped, flagged] };
 const second: LookupRecord = {
     id: 'call-2',
     topic: 'population',
     mode: 'audit',
+    prefix: 'm2x7',
     outcome: 'delivered',
     citations: [{ ...passed, key: 'm2x7-c1', name: 'PEA01 - Population Estimates (Persons in April)', url: 'https://data.gov.ie/dataset/pea01' }]
 };
@@ -154,12 +155,46 @@ test('nothing from a blocked result gets a URL or an attribution line', () => {
     assert.doesNotMatch(answer, /attribution:/);
 });
 
-test('only a row\'s key finds it: not the server\'s own id, and not a name', () => {
-    const answer = answerLookup({ labels: ['c4', 'c1', passed.name!] }, records);
-    for (const label of ['c4', 'c1', passed.name!]) {
-        assert.ok(answer.includes(`[${label}] unknown label, or no longer in this session's audit history`), answer);
-    }
-    assert.doesNotMatch(answer, /url:|ambiguous|Only tool call/);
+test('the tool asks for the label in the reference part, not the visible text', () => {
+    assert.match(TOOL_SPEC.description, /Pass the label from the link's reference part or its definition, not the visible text: k3f9-c1 in \[c1\]\[k3f9-c1\]/);
+    assert.match(TOOL_SPEC.inputSchema.properties.labels.description, /"k3f9-c1" in \[c1\]\[k3f9-c1\]/);
+});
+
+test('a full namespaced label finds its citation directly, with no note about resolving', () => {
+    const answer = answerLookup({ labels: ['m2x7-c1'] }, records);
+    assert.match(answer, /^\[m2x7-c1\] statistics\(population\) · audit mode$/m);
+    assert.match(answer, /name: "PEA01 - Population Estimates \(Persons in April\)"/);
+    assert.doesNotMatch(answer, /resolved|visible text/);
+});
+
+test('a bare label one audited citation has resolves to it, and says which label and tool call', () => {
+    const answer = answerLookup({ labels: ['c4', '[C6]'] }, records);
+    assert.match(answer, /^\[c4\] resolved to \[k3f9-c4\]: statistics\(unemployment\) · strip mode$/m);
+    assert.match(answer, /note: \[c4\] is the visible text\. It resolved to \[k3f9-c4\], the only label written c4 in this session's audits\. Pass "k3f9-c4" to look it up again\./);
+    assert.match(answer, /status: stripped/);
+    assert.match(answer, /url: withheld, because the citation was stripped/);
+    assert.ok(!answer.includes('10.20.0.15'), answer);
+    assert.match(answer, /^\[\[C6\]\] resolved to \[k3f9-c6\]: statistics\(unemployment\) · strip mode$/m);
+});
+
+test('a bare label several tool calls have lists the candidates and asks for the namespaced label', () => {
+    const answer = answerLookup({ labels: ['c1'] }, records);
+    assert.equal(
+        answer.split('\n').slice(3).join('\n'),
+        [
+            '[c1] is the visible text of 2 labels from different tool calls. Pass the one you mean, from the link\'s reference part, such as "k3f9-c1" in [c1][k3f9-c1]:',
+            '  - k3f9-c1: statistics(unemployment) · strip mode · "MUM01 - Seasonally Adjusted Monthly Unemployment"',
+            '  - m2x7-c1: statistics(population) · audit mode · "PEA01 - Population Estimates (Persons in April)"'
+        ].join('\n')
+    );
+    assert.doesNotMatch(answer, /url:|status:/);
+    // Each candidate's label then finds it.
+    assert.match(answerLookup({ labels: ['k3f9-c1'] }, records), /^\[k3f9-c1\] statistics\(unemployment\)/m);
+});
+
+test('a name is not a label, and an unknown bare label is unknown', () => {
+    const answer = answerLookup({ labels: [passed.name!, 'c9'] }, records);
+    for (const label of [passed.name!, 'c9']) assert.ok(answer.includes(`[${label}] unknown label`), answer);
 });
 
 test('a citation with no id is found by its key', () => {
@@ -171,7 +206,8 @@ test('a citation with no id is found by its key', () => {
 });
 
 test('a marker with no citation is answered as such, not as an unknown label', () => {
-    const withMarkers: LookupRecord = { ...first, uncitedMarkers: [{ label: 'k3f9-c3', literal: true }, { label: 'k3f9-c7', literal: false }] };
+    // A literal marker is delivered as sent, `c3`, and looked up as `k3f9-c3` or, when no other tool call has it, as `c3`.
+    const withMarkers: LookupRecord = { ...first, uncitedMarkers: [{ label: 'c3', literal: true }, { label: 'k3f9-c7', literal: false }] };
     const answer = answerLookup({ labels: ['K3F9-C3', 'k3f9-c7'] }, [withMarkers]);
     assert.match(answer, /^\[K3F9-C3\] statistics\(unemployment\) · strip mode$/m);
     assert.match(answer, /status: no citation\. The text has this marker, but no citation and no link definition stand behind it, so it renders as literal text\. Do not present the claim it marks as sourced/);
@@ -179,6 +215,14 @@ test('a marker with no citation is answered as such, not as an unknown label', (
     assert.doesNotMatch(answer, /unknown label|url:/);
     // In a blocked result it carries the blocked note as well.
     assert.match(answerLookup({ labels: ['k3f9-c3'] }, [{ ...withMarkers, outcome: 'blocked' }]), /note: This result was blocked[\s\S]*status: no citation/);
+
+    const bare = answerLookup({ labels: ['c3'] }, [withMarkers, second]);
+    assert.match(bare, /^\[c3\] resolved to \[k3f9-c3\]: statistics\(unemployment\) · strip mode$/m);
+    assert.match(bare, /status: no citation\. .*renders as literal text/);
+    // Two tool calls with a bare [c3] each: the candidates, by the label to pass.
+    const twice = answerLookup({ labels: ['c3'] }, [withMarkers, { ...withMarkers, id: 'call-9', prefix: 'q0b1', topic: 'inflation' }]);
+    assert.match(twice, /^  - k3f9-c3: statistics\(unemployment\) · strip mode · a marker with no citation$/m);
+    assert.match(twice, /^  - q0b1-c3: statistics\(inflation\) · strip mode · a marker with no citation$/m);
 });
 
 test('citations that share a label in one result are answered together', () => {
@@ -251,21 +295,23 @@ test('the report carries what the lookup answers with, and the lookup answers a 
         const index = indexAudits([stored]);
         for (const row of audit.citations) assert.ok(index.get(normalizeLabel(row.key))?.rows.includes(row), row.key);
         const answer = answerLookup({ labels: [`${prefix}-c1`, `${prefix}-c4`, 'c2'] }, [stored]);
-        assert.match(answer, /^\[c2\] unknown label/m);
+        assert.match(answer, new RegExp(`^\\[c2\\] resolved to \\[${prefix}-c2\\]: statistics\\(unemployment\\) · strip mode$`, 'm'));
         assert.match(answer, /url: https:\/\/data\.gov\.ie\/dataset\/mum01-seasonally-adjusted-monthly-unemployment/);
         assert.match(answer, /attribution: "Source: MUM01 - Seasonally Adjusted Monthly Unemployment, Central Statistics Office, licensed CC BY 4.0"/);
         assert.ok(!answer.includes('10.20.0.15'));
         assert.ok(!answer.includes('data.example.org'));
         assert.ok(!answer.includes('file:'));
         if (process.env.SHOW_LOOKUP) console.log(answer);
-        // The server's [c3] has no citation: the report and the lookup name it as delivered.
-        assert.deepEqual(stored.uncitedMarkers, [{ label: `${prefix}-c3`, literal: true }]);
+        // The server's [c3] has no citation: it is delivered as sent, and found bare or under the call's prefix.
+        assert.deepEqual(stored.uncitedMarkers, [{ label: 'c3', literal: true }]);
         assert.match(answerLookup({ labels: [`${prefix}-c3`] }, [stored]), /status: no citation\. .*renders as literal text/);
+        assert.match(answerLookup({ labels: ['c3'] }, [stored]), /resolved to[\s\S]*status: no citation\. .*renders as literal text/);
         // c6 is flagged in strip mode and delivered with its link, so the lookup gives that link.
         const c6 = answerLookup({ labels: [`${prefix}-c6`] }, [stored]);
         assert.match(c6, /status: flagged/);
         assert.ok(c6.includes('url: https://data.example.org/dataset/northmark-weekly-earnings'), c6);
         assert.ok(audit.content!.some(block => block.text?.includes(`[${prefix}-c6]: https://data.example.org/dataset/northmark-weekly-earnings`)));
+        assert.ok(audit.content!.some(block => block.text?.includes(`[c6][${prefix}-c6]`)));
 
         const population = report(await callAndAudit(host, 'statistics', { topic: 'population' }), 'audit');
         const { content: _text, ...populationRecord } = population;
@@ -282,6 +328,11 @@ test('the report carries what the lookup answers with, and the lookup answers a 
         assert.match(map, /^  author: "Austiger"$/m);
         assert.doesNotMatch(map, /publisher:/);
         if (process.env.SHOW_LOOKUP) console.log(map);
+
+        // Both calls have a c1, so the bare label lists the two.
+        const both = answerLookup({ labels: ['c1'] }, [stored, { ...populationRecord, id: 'call-2', topic: 'population' }]);
+        assert.match(both, new RegExp(`^  - ${prefix}-c1: statistics\\(unemployment\\) · strip mode · "MUM01`, 'm'));
+        assert.match(both, new RegExp(`^  - ${population.prefix}-c1: statistics\\(population\\) · audit mode · "PEA01`, 'm'));
     } finally {
         await closeHost(host);
     }
