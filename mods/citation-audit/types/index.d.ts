@@ -39,6 +39,8 @@ export type AuditReport = {
   error?: { code: number; message: string; reasons: string[] }
   citations: CitationRow[]
   findings: Finding[]
+  /** Markers shaped like a citation label with no citation, by the label as delivered. Absent when there are none. */
+  uncitedMarkers?: { label: string; literal: boolean }[]
 }
 
 /**

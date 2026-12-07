@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkBinding, checkLicense, checkQuotes, checkUrlPolicy, listCitations, stripBadCitations } from '../src/citation-checks.ts';
+import { checkBinding, checkLicense, checkQuotes, checkUrlPolicy, listCitations, stripBadCitations, uncitedMarkerMessage } from '../src/citation-checks.ts';
 import { report } from '../src/host.ts';
 import { messagesOf } from '../src/invoker.ts';
 import { parseLinks, unlink } from '../src/markdown-links.ts';
 import { CITATIONS_META_KEY, CITATIONS_PATH, citationsOf } from '../src/types.ts';
 
 const URL_A = 'https://example.com/a';
+const URL_B = 'https://example.com/b';
 const text = (value: string) => [{ type: 'text', text: value }];
 /** A result's `_meta` holding these citations. */
 const meta = <T>(citations: T) => ({ [CITATIONS_META_KEY]: citations });
@@ -29,7 +30,7 @@ test('binding accepts the three minimalist forms from SEP-3094', () => {
     };
     const { messages, info } = checkBinding(result);
     assert.deepEqual(messages, []);
-    assert.deepEqual(info, { citations: 3, markerKeyed: 2, nameKeyed: 1, blockLevel: 0, pointerKeyed: 0 });
+    assert.deepEqual(info, { citations: 3, markerKeyed: 2, nameKeyed: 1, blockLevel: 0, pointerKeyed: 0, uncitedMarkers: [] });
 });
 
 test('binding treats an unmatched name as a block-level citation', () => {
@@ -39,7 +40,7 @@ test('binding treats an unmatched name as a block-level citation', () => {
 });
 
 test('binding reports empty, duplicate, unbound, and dangling entries, and only an empty entry is an error', () => {
-    const { messages } = checkBinding({
+    const { messages, info } = checkBinding({
         content: text(`One [c1]. Two [c2]. Three [c3].\n\n[c1]: ${URL_A}`),
         _meta: meta([{ id: 'c1' }, { id: 'c1' }, { id: 'c2' }, { id: 'c9', url: URL_A }, { description: 'nothing else' }])
     });
@@ -53,11 +54,12 @@ test('binding reports empty, duplicate, unbound, and dangling entries, and only 
             ['content', 'warn'] // [c3] has no citation
         ]
     );
+    assert.deepEqual(info.uncitedMarkers, [{ label: 'c3', literal: true }]);
 });
 
 test('binding counts an id with no marker as block-level', () => {
     const { info } = checkBinding({ content: text(`One [c1].\n\n[c1]: ${URL_A}`), _meta: meta([{ id: 'c1' }, { id: 'c2', url: URL_A }]) });
-    assert.deepEqual(info, { citations: 2, markerKeyed: 1, nameKeyed: 0, blockLevel: 1, pointerKeyed: 0 });
+    assert.deepEqual(info, { citations: 2, markerKeyed: 1, nameKeyed: 0, blockLevel: 1, pointerKeyed: 0, uncitedMarkers: [] });
 });
 
 test('only the binding check rejects a non-array citations value and a field of the wrong type', async () => {
@@ -333,7 +335,7 @@ test('binding reads markers the CommonMark way', () => {
         _meta: meta([{ id: 'c1' }, { id: 'c2', url: URL_A }, { id: 'c3' }])
     };
     const { messages, info } = checkBinding(result);
-    assert.deepEqual(info, { citations: 3, markerKeyed: 1, nameKeyed: 0, blockLevel: 2, pointerKeyed: 0 });
+    assert.deepEqual(info, { citations: 3, markerKeyed: 1, nameKeyed: 0, blockLevel: 2, pointerKeyed: 0, uncitedMarkers: [] });
     assert.deepEqual(
         messages.map(message => message.path),
         [at(1, '.id'), at(2, '.id')]
@@ -341,11 +343,19 @@ test('binding reads markers the CommonMark way', () => {
 });
 
 test('a marker with no citation and an invalid definition renders as literal text', () => {
-    const { messages } = checkBinding({
+    const { messages, info } = checkBinding({
         content: text(`One [c1]. Two [c2].\n\n[c1]: ${URL_A}\n[c2]: ${URL_A} unquoted title`),
         _meta: meta([{ id: 'c1' }])
     });
     assert.deepEqual(messages, [{ path: 'content', message: 'marker [c2] has no citation and no link definition, so it renders as literal text', severity: 'warn' }]);
+    assert.deepEqual(info.uncitedMarkers, [{ label: 'c2', literal: true }]);
+});
+
+test('a marker with no citation but a link definition is a link, not literal text', () => {
+    const { messages, info } = checkBinding({ content: text(`One [c1]. Two [C2].\n\n[c1]: ${URL_A}\n[c2]: ${URL_B}`), _meta: meta([{ id: 'c1' }]) });
+    assert.deepEqual(messages, [{ path: 'content', message: 'marker [c2] has no citation', severity: 'warn' }]);
+    assert.deepEqual(info.uncitedMarkers, [{ label: 'c2', literal: false }]);
+    assert.equal(uncitedMarkerMessage({ label: 'k3f9-c2', literal: true }), 'marker [k3f9-c2] has no citation and no link definition, so it renders as literal text');
 });
 
 test('filter strips a citation without touching code that shows its marker', async () => {
@@ -378,7 +388,7 @@ test('binding accepts a pointer to a value in the result and needs no marker for
     const result = { content: text('No markers.'), structuredContent, _meta: meta(pointers.map(pointer => ({ id: 'c1', name: 'A', pointer }))) };
     const { messages, info } = checkBinding(result);
     assert.deepEqual(messages, []);
-    assert.deepEqual(info, { citations: 4, markerKeyed: 0, nameKeyed: 0, blockLevel: 0, pointerKeyed: 4 });
+    assert.deepEqual(info, { citations: 4, markerKeyed: 0, nameKeyed: 0, blockLevel: 0, pointerKeyed: 4, uncitedMarkers: [] });
 });
 
 test('a pointer that names nothing is an error, and the filter removes the citation', async () => {

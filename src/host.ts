@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
-import { citationIndex, listCitations, type QuoteOutcome, type Stripped } from './citation-checks.ts';
+import { citationIndex, listCitations, uncitedMarkerMessage, type QuoteOutcome, type Stripped, type UncitedMarker } from './citation-checks.ts';
 import { NAMESPACE_INTERCEPTOR, namespaceLabel, SEPARATOR } from './citation-namespace.ts';
 import { PrefixAllocator } from './citation-prefixes.ts';
 import {
@@ -192,6 +192,8 @@ export interface AuditReport {
     error?: { code: number; message: string; reasons: string[] };
     citations: CitationRow[];
     findings: Finding[];
+    /** Markers shaped like a citation label with no citation, by the label as delivered. Absent when there are none. */
+    uncitedMarkers?: UncitedMarker[];
 }
 
 /** "CC BY-SA 4.0" for a Creative Commons URL, else the value as written. */
@@ -202,7 +204,6 @@ function licenseLabel(license: string): string {
 
 /** A flat report of one audit, for a client that renders the citations. */
 export function report(audit: Audit, mode: AuditMode): AuditReport {
-    const findings: Finding[] = audit.validation.outcomes.flatMap(messagesOf);
     const applied = audit.mutation?.outcomes.filter(outcome => outcome.applied) ?? [];
     const stripped = new Set(applied.flatMap(outcome => ((outcome.result?.info?.stripped ?? []) as Stripped[]).map(entry => entry.index)));
     // Absent when the quote check did not run or failed.
@@ -216,6 +217,19 @@ export function report(audit: Audit, mode: AuditMode): AuditReport {
         if (!prefix) return key;
         return id === undefined ? `${prefix}${SEPARATOR}${key}` : namespaceLabel(prefix, id);
     };
+
+    // An uncited marker has no row to carry the call-scoped key, and the
+    // namespace mutator renamed it in the text, so its finding names the label as delivered.
+    const binding = audit.validation.outcomes.find(outcome => outcome.interceptor === 'citation-binding')?.result?.info;
+    const marked = ((binding?.uncitedMarkers ?? []) as UncitedMarker[]).map(
+        marker => [marker, prefix ? { ...marker, label: namespaceLabel(prefix, marker.label) } : marker] as const
+    );
+    const renamed = new Map(marked.map(([server, delivered]) => [uncitedMarkerMessage(server), uncitedMarkerMessage(delivered)]));
+    const findings: Finding[] = audit.validation.outcomes.flatMap(messagesOf).map(finding => {
+        const message = finding.interceptor === 'citation-binding' && finding.path === 'content' && renamed.get(finding.message);
+        return message ? { ...finding, message } : finding;
+    });
+    const uncitedMarkers = marked.map(([, delivered]) => delivered);
 
     const citations = listCitations(audit.result).map(({ index, key, id, name, url, quotes: hasQuote, license, credit }): CitationRow => {
         const reasons = findings
@@ -247,6 +261,7 @@ export function report(audit: Audit, mode: AuditMode): AuditReport {
             error: { code: audit.error.code, message: audit.error.message, reasons: blocking.map(entry => `${entry.interceptor}: ${entry.message}`) }
         }),
         citations,
-        findings
+        findings,
+        ...(uncitedMarkers.length > 0 && { uncitedMarkers })
     };
 }

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
-import { stripBadCitations } from '../src/citation-checks.ts';
+import { checkBinding, stripBadCitations } from '../src/citation-checks.ts';
 import { NAMESPACE_INTERCEPTOR, namespaceCitations, namespaceLabel } from '../src/citation-namespace.ts';
 import { keyFromSeed, PrefixAllocator, PrefixPermutation } from '../src/citation-prefixes.ts';
 import { callAndAudit, closeHost, MODES, report, startHost, type Host } from '../src/host.ts';
+import type { ValidationOutcome } from '../src/invoker.ts';
 import { normalizeLabel, parseLinks, relabel } from '../src/markdown-links.ts';
 import { CITATIONS_META_KEY, citationsOf, textOf, type Citation } from '../src/types.ts';
 
@@ -135,6 +136,26 @@ test('report keys rows by prefix and keeps the original key', () => {
     assert.deepEqual(plain.citations.map(row => row.key), ['C1', 'Named', '#2']);
 });
 
+test('report names an uncited marker by the label it is delivered under', () => {
+    const result = { content: text(`One [c1]. Two [C3]. Three [c4].\n\n[c1]: ${URL_A}\n[c4]: ${URL_B}`), _meta: meta([{ id: 'c1' }]) };
+    const { messages, info } = checkBinding(result);
+    const outcome = { interceptor: 'citation-binding', result: { valid: true, severity: 'warn', messages, info } } as unknown as ValidationOutcome;
+    const audit = { prefix: 'k3f9', result, validation: { outcomes: [outcome], blocked: false }, delivered: result };
+    const rows = report(audit, 'audit');
+    assert.deepEqual(
+        rows.findings.map(finding => finding.message),
+        ['marker [k3f9-c3] has no citation and no link definition, so it renders as literal text', 'marker [k3f9-c4] has no citation']
+    );
+    assert.deepEqual(rows.uncitedMarkers, [
+        { label: 'k3f9-c3', literal: true },
+        { label: 'k3f9-c4', literal: false }
+    ]);
+    // Without a prefix the label is the server's.
+    assert.deepEqual(report({ ...audit, prefix: undefined }, 'audit').uncitedMarkers?.map(marker => marker.label), ['c3', 'c4']);
+    // With none, the field is absent.
+    assert.equal('uncitedMarkers' in report({ ...audit, validation: { outcomes: [], blocked: false } }, 'audit'), false);
+});
+
 // One real host: the portal server and the Interceptor Server over stdio.
 let host: Host;
 before(async () => {
@@ -167,9 +188,19 @@ test('the namespace mutator runs after the filter, in every mode', async () => {
     // The orphan marker is renamed too.
     assert.match(delivered, new RegExp(`\\[${prefix}-c3\\]`));
 
-    // Findings report the server's own labels.
+    // Findings on citations report the server's own labels. The orphan marker
+    // has no row, so its finding and `uncitedMarkers` name the delivered label.
     const rows = report(audit, 'strip');
-    assert.ok(rows.findings.some(finding => finding.message.startsWith('marker [c3] has no citation')));
+    assert.ok(rows.findings.some(finding => finding.message.startsWith('quoted text does not appear')));
+    assert.deepEqual(
+        rows.findings.filter(finding => finding.path === 'content' && finding.message.startsWith('marker')).map(finding => finding.message),
+        [`marker [${prefix}-c3] has no citation and no link definition, so it renders as literal text`]
+    );
+    assert.deepEqual(rows.uncitedMarkers, [{ label: `${prefix}-c3`, literal: true }]);
+    assert.ok(parseLinks(delivered).markers.has(rows.uncitedMarkers![0]!.label));
+    // The interceptor's own message is unchanged.
+    const binding = audit.validation.outcomes.find(outcome => outcome.interceptor === 'citation-binding')!;
+    assert.ok(binding.result!.messages!.some(message => message.message.startsWith('marker [c3] has no citation')));
     assert.deepEqual(
         rows.citations.filter(row => row.originalKey === 'c2' || row.originalKey === 'c1').map(row => [row.key, row.status]),
         [

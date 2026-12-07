@@ -7,7 +7,7 @@ const STRIPPED: AuditReport = {
   mode: 'strip',
   prefix: 'k3f9',
   outcome: 'delivered',
-  content: [{ type: 'text', text: 'The rate was 4.8 percent [k3f9-c1]. Youth unemployment fell.\n\n[k3f9-c1]: https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment' }],
+  content: [{ type: 'text', text: 'The rate was 4.8 percent [k3f9-c1]. Youth unemployment fell. It will fall further [k3f9-c3].\n\n[k3f9-c1]: https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment' }],
   citations: [
     {
       key: 'k3f9-c1',
@@ -22,7 +22,11 @@ const STRIPPED: AuditReport = {
     },
     { key: 'k3f9-c2', originalKey: 'c2', name: 'MUM01 - Seasonally Adjusted Monthly Unemployment', url: 'https://data.gov.ie/dataset/mum01-seasonally-adjusted-monthly-unemployment', status: 'stripped', quote: 'not found', reasons: ['quoted text does not appear'] },
   ],
-  findings: [{ interceptor: 'citation-quote-check', severity: 'error', path: '_meta["io.github.olaservo/citations"][1].text', message: 'quoted text does not appear' }],
+  findings: [
+    { interceptor: 'citation-quote-check', severity: 'error', path: '_meta["io.github.olaservo/citations"][1].text', message: 'quoted text does not appear' },
+    { interceptor: 'citation-binding', severity: 'warn', path: 'content', message: 'marker [k3f9-c3] has no citation and no link definition, so it renders as literal text' },
+  ],
+  uncitedMarkers: [{ label: 'k3f9-c3', literal: true }],
 }
 
 const BLOCKED: AuditReport = {
@@ -86,6 +90,7 @@ test('a statistics call is answered with the audited content and a note for the 
   expect(ran.context?.[0]).toContain('When you use a figure, keep its bracketed label and link definition exactly as given')
   expect(String(ran.context?.[0]).includes('tool call')).toBe(false)
   expect(ran.context?.[0]).toContain('- k3f9-c2 quoted text does not appear')
+  expect(ran.context?.[0]).toContain('- warn: marker [k3f9-c3] has no citation and no link definition')
 })
 
 test('each call reserves the next counter value under the session key before the audit runs', async ($, on) => {

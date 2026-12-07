@@ -244,13 +244,28 @@ export function checkBinding(result: CitedToolResult, config: BindingConfig = {}
 
     // A marker shaped like the ids in use, with no citation.
     const idShapes = new Set([...ids.keys()].map(shape));
+    const uncitedMarkers: UncitedMarker[] = [];
     for (const marker of links.markers) {
         if (ids.has(marker) || !idShapes.has(shape(marker))) continue;
-        const literal = links.definitions.has(marker) ? '' : ' and no link definition, so it renders as literal text';
-        messages.push({ path: 'content', message: `marker [${marker}] has no citation${literal}`, severity: 'warn' });
+        const uncited = { label: marker, literal: !links.definitions.has(marker) };
+        uncitedMarkers.push(uncited);
+        messages.push({ path: 'content', message: uncitedMarkerMessage(uncited), severity: 'warn' });
     }
 
-    return { messages, info: { citations: citations.length, markerKeyed, nameKeyed, pointerKeyed, blockLevel } };
+    return { messages, info: { citations: citations.length, markerKeyed, nameKeyed, pointerKeyed, blockLevel, uncitedMarkers } };
+}
+
+/** A marker in the text shaped like a citation id, with no citation. */
+export interface UncitedMarker {
+    /** The marker's label, normalized. */
+    label: string;
+    /** True when no link definition has the label either, so the marker renders as literal text. */
+    literal: boolean;
+}
+
+/** The binding check's finding for an uncited marker. A host that renames labels rebuilds it with the delivered label. */
+export function uncitedMarkerMessage({ label, literal }: UncitedMarker): string {
+    return `marker [${label}] has no citation${literal ? ' and no link definition, so it renders as literal text' : ''}`;
 }
 
 export const UrlPolicyConfigSchema = z.strictObject({
