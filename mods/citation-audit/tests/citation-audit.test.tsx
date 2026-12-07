@@ -71,15 +71,17 @@ function session(on: On, report: AuditReport, exitCode = 0) {
 
 test('a statistics call is answered with the audited content and a note for the model', async ($, on) => {
   const runs = session(on, STRIPPED)
+  // The fixture is a strip-mode report, so the call runs in strip mode.
+  await $.command.run(command('strip'))
   const ran = await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'unemployment' })
 
-  expect(runs[0]?.argv.slice(-2)).toEqual(['src/audit-cli.ts', 'audit'])
+  expect(runs[0]?.argv.slice(-2)).toEqual(['src/audit-cli.ts', 'strip'])
   expect(runs[0]?.cwd).toBe('/work/citation-audit-demo')
   const stdin = JSON.parse(runs[0]?.stdin ?? '{}')
   expect(stdin).toEqual({ name: 'statistics', arguments: { topic: 'unemployment' }, prefixKey: stdin.prefixKey, prefixIndex: 0 })
   expect(stdin.prefixKey).toMatch(/^[0-9a-f]{64}$/)
   expect(ran.result).toEqual(STRIPPED.content)
-  expect(ran.context?.[0]).toContain('(mode audit): 1 passed, 1 stripped')
+  expect(ran.context?.[0]).toContain('(mode strip): 1 passed, 1 stripped')
   expect(ran.context?.[0]).toContain('- [k3f9-c1]  MUM01')
   expect(ran.context?.[0]).toContain('When you use a figure, keep its bracketed label and link definition exactly as given')
   expect(String(ran.context?.[0]).includes('tool call')).toBe(false)
@@ -193,8 +195,10 @@ test('the band above the prompt shows the last audit until it is hidden', async 
 })
 
 test('an answer with no citations is delivered with a warning', async ($, on) => {
-  session(on, UNCITED)
+  const runs = session(on, UNCITED)
   const ran = await $.tool.call({ tool: 'mcp__portal__statistics', topic: 'inflation', tool_use_id: 'call-2' })
+  // With no /citation-audit, the call runs in the configured mode, audit.
+  expect(runs[0]?.argv.at(-1)).toBe('audit')
   expect(ran.result).toEqual(UNCITED.content)
   expect(ran.context?.[0]).toContain('no citations')
   expect(ran.context?.[0]).toContain('- warn: result carries no citations')
